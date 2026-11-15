@@ -1,0 +1,40 @@
+{
+  "version": "2.0.0",
+  "protocols": {
+    "INTENT_UPDATE_EXPERIENCE": {
+      "code": "CANNED_EXP_CONFIRMATION",
+      "tier": "Tier 2 Portfolio",
+      "required_fields": ["company", "role", "duration", "location", "verified_numbers", "bullets"],
+      "target_dir": "metadata/portfolio/experiences",
+      "sentinel": "scripts/validate_ssot.py"
+    },
+    "INTENT_UPDATE_PROJECT": {
+      "code": "CANNED_PROJ_CONFIRMATION",
+      "tier": "Tier 2 Portfolio",
+      "required_fields": ["project_name", "repo_url", "tech_stack", "verified_numbers", "bullets"],
+      "target_dir": "metadata/portfolio/projects",
+      "sentinel": "scripts/validate_cv_rules.py"
+    },
+    "INTENT_UPDATE_CREDENTIAL": {
+      "code": "CANNED_CRED_CONFIRMATION",
+      "tier": "Tier 2 Portfolio",
+      "required_fields": ["certification_name", "issuing_org", "issue_date", "credential_url"],
+      "target_dir": "metadata/portfolio/credentials",
+      "sentinel": "scripts/validate_ssot.py"
+    },
+    "INTENT_UPDATE_CORE_PROFILE": {
+      "code": "CANNED_CORE_CONFIRMATION",
+      "tier": "Tier 1 Core",
+      "required_fields": ["candidate_name", "canonical_email", "phone_number", "graduation_status", "gpa", "target_role"],
+      "target_dir": "metadata/core",
+      "sentinel": "scripts/validate_ssot.py"
+    },
+    "INTENT_UPDATE_ROADMAP_LIA": {
+      "code": "CANNED_ROADMAP_LIA_CONFIRMATION",
+      "tier": "Tier 1.5 Career Roadmap",
+      "required_fields": ["stage_name", "target_role", "evaluation_period", "okrs"],
+      "target_dir": "metadata/career_roadmap",
+      "sentinel": "scripts/validate_ssot.py"
+    }
+  }
+}

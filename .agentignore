@@ -1,0 +1,12 @@
+# Context boundary isolation for AI Agents
+# Prevent scanning auxiliary build artifacts, node modules, and cold storage
+
+dist/
+dist/pdf/
+dist/aux/
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+.git/
+metadata/archive/

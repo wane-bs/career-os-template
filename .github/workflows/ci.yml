@@ -1,0 +1,46 @@
+name: CareerOS Automated Sentinels & Build CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  validate-and-build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install TeX Live & Poppler Utilities
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            texlive-latex-base \
+            texlive-latex-extra \
+            texlive-fonts-recommended \
+            poppler-utils
+
+      - name: 1. Run SSOT Integrity Sentinel
+        run: python3 scripts/validate_ssot.py
+
+      - name: 2. Run Portfolio & Resume Rule Sentinel
+        run: python3 scripts/validate_cv_rules.py
+
+      - name: 3. Run Deterministic Tailoring Pipeline Self-Test
+        run: python3 scripts/tailor_pipeline.py --self-test
+
+      - name: 4. Compile Master Resume & Verify Harvard 1-Page Strictness
+        run: |
+          if [ -f cv/Harvard_Master_Resume.tex ]; then
+            python3 scripts/compile_cv.py Harvard_Master_Resume.tex
+          else
+            python3 scripts/compile_cv.py Harvard_Master_Resume.template.tex
+          fi

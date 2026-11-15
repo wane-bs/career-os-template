@@ -1,0 +1,37 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "version": "2.0.0",
+  "placeholders": {
+    "[CANDIDATE_NAME]": "Candidate Name",
+    "[CONTACT_EMAIL]": "candidate@example.com",
+    "[PHONE_NUMBER]": "+1 (555) 019-2834",
+    "[LOCATION]": "New York, NY",
+    "[TARGET_ROLE]": "Quantitative Analyst",
+    "[UNIVERSITY_NAME]": "Columbia University",
+    "[DEGREE_MAJOR]": "Bachelor of Science in Financial Engineering",
+    "[EXPECTED_GRADUATION_DATE]": "May 2026",
+    "[GRADUATION_STATUS]": "Final-Year Student",
+    "[GPA]": "3.85 / 4.0",
+    "[LINKEDIN_URL]": "linkedin.com/in/candidate",
+    "[GITHUB_USERNAME]": "candidate-dev",
+    "[PORTFOLIO_URL]": "candidate.io"
+  },
+  "guardrails": {
+    "forbidden_academic_terms": [
+      ["Senior Student", "Misleading role title; use [GRADUATION_STATUS] or 'Final-Year Student'"],
+      ["Passed CFA Level 1", "Self-study curriculum; cannot declare passed without official verification"],
+      ["CFA Level 1 Certified", "CFA Level 1 cannot be declared certified"],
+      ["Bachelor of", "Degree not yet conferred; use [GRADUATION_STATUS] or 'Candidate for...'"]
+    ],
+    "disallowed_email_domains": [
+      "example.local"
+    ],
+    "leakage_patterns": [
+      "/media/[a-zA-Z0-9_-]+",
+      "/home/[a-zA-Z0-9_-]+",
+      "[A-Z]:\\\\Users\\\\[a-zA-Z0-9_.-]+"
+    ],
+    "max_char_per_bullet": 160,
+    "max_bullets_per_entry": 4
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "target_role": "[SAMPLE_ROLE]",
+  "company": "[SAMPLE_COMPANY]",
+  "professional_summary": "Results-driven [SAMPLE_ROLE] with empirical expertise in quantitative analysis, financial modeling, and automated data pipelines. Demonstrated track record in architecting analytical models, streamlining reporting latency by over 40%, and delivering audit-ready data systems.",
+  "experiences": [
+    {
+      "id": "exp_sample_01",
+      "company": "[SAMPLE_COMPANY]",
+      "role": "[SAMPLE_ROLE]",
+      "duration": "[START_DATE] – [END_DATE]",
+      "location": "[LOCATION]",
+      "bullets": [
+        {
+          "text": "Engineered automated reporting pipeline using Python and SQL, eliminating 12 hours of weekly reconciliation overhead.",
+          "keywords": ["Python", "SQL", "ETL", "pipeline"]
+        },
+        {
+          "text": "Formulated quantitative variance analysis models across 15 enterprise accounts with zero audit discrepancies.",
+          "keywords": ["variance analysis", "quantitative", "audit"]
+        },
+        {
+          "text": "Collaborated with cross-functional leadership to design dynamic executive dashboards, accelerating monthly close cycle by 40%.",
+          "keywords": ["executive dashboard", "close cycle", "leadership"]
+        }
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "id": "proj_sample_01",
+      "name": "[PROJECT_NAME]",
+      "tech_stack": "Python, SciPy, Monte Carlo, REST API",
+      "repository": "[GITHUB_REPOSITORY_URL]",
+      "bullets": [
+        {
+          "text": "Architected quantitative portfolio optimization engine in Python using SciPy and Monte Carlo simulations across 10,000 runs.",
+          "keywords": ["Python", "portfolio optimization", "Monte Carlo"]
+        },
+        {
+          "text": "Engineered automated ETL pipeline extracting market telemetry via RESTful APIs, reducing data latency by 60%.",
+          "keywords": ["ETL", "RESTful API", "data latency"]
+        }
+      ]
+    }
+  ]
+}

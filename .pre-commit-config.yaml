@@ -1,0 +1,23 @@
+# CareerOS Pre-Commit Guardrails (Architecture v2.0)
+# Enforces automated SSOT integrity and CV styling checks prior to commit.
+repos:
+  - repo: local
+    hooks:
+      - id: validate-ssot
+        name: SSOT Integrity Sentinel
+        entry: python3 scripts/validate_ssot.py
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: validate-cv-rules
+        name: Resume & Portfolio Rule Sentinel
+        entry: python3 scripts/validate_cv_rules.py
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: tailor-pipeline-self-test
+        name: Tailoring Adapter Self-Test
+        entry: python3 scripts/tailor_pipeline.py --self-test
+        language: system
+        pass_filenames: false
+        always_run: true

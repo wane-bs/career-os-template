@@ -1,0 +1,176 @@
+% Harvard LaTeX CV Template — Master Curriculum Vitae
+% Candidate: [CANDIDATE_NAME]
+% Target Track: [TARGET_ROLE]
+\documentclass[letterpaper,10pt]{article}
+\usepackage{latexsym}
+\usepackage[empty]{fullpage}
+\usepackage{titlesec}
+\usepackage{marvosym}
+\usepackage[usenames,dvipsnames]{color}
+\usepackage{verbatim}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{fancyhdr}
+\usepackage[english]{babel}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{underscore}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot{}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% Adjust margins for concise single-page / high-density layout
+\addtolength{\oddsidemargin}{-0.65in}
+\addtolength{\evensidemargin}{-0.65in}
+\addtolength{\textwidth}{1.3in}
+\addtolength{\topmargin}{-.85in}
+\addtolength{\textheight}{1.75in}
+\setlength{\footskip}{4pt}
+
+\urlstyle{same}
+\raggedbottom
+\raggedright
+\setlength{\tabcolsep}{0in}
+
+% Section formatting
+\titleformat{\section}{
+  \vspace{-7pt}\scshape\raggedright\large\bfseries
+}{}{0em}{}[\color{black}\hrule height 0.8pt \vspace{-4pt}]
+
+% Custom column types for tabularx
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{R}[1]{>{\raggedleft\arraybackslash}p{#1}}
+
+\begin{document}
+\linespread{0.96}\selectfont
+
+%----------HEADING----------
+\begin{center}
+    \textbf{\Huge \scshape [CANDIDATE_NAME]} \\ \vspace{3pt}
+    \small \textbf{[TARGET_ROLE] $|$ Quantitative Modeling $|$ Data Systems \& Analytics} \\ \vspace{2pt}
+    \small [LOCATION] $|$ Mobile: [PHONE_NUMBER] $|$ Email: \href{mailto:[CONTACT_EMAIL]}{[CONTACT_EMAIL]} \\
+    \small GitHub: \href{https://[GITHUB_USERNAME]}{[GITHUB_USERNAME]} $|$ LinkedIn: \href{https://[LINKEDIN_URL]}{[LINKEDIN_URL]} $|$ Portfolio: \href{https://[PORTFOLIO_URL]}{[PORTFOLIO_URL]}
+\end{center}
+\vspace{-8pt}
+
+%-----------PROFESSIONAL SUMMARY-----------
+\section{Professional Summary}
+\vspace{-2pt}
+\small{
+%%% BLOCK:PROFESSIONAL_SUMMARY %%%
+Results-driven \textbf{[TARGET_ROLE]} with empirical expertise in quantitative analysis, financial modeling, and automated data pipelines. Demonstrated track record in architecting analytical models, streamlining reporting latency by over 40\%, and delivering audit-ready data systems. Committed to driving organizational value through rigorous quantitative methodologies and modern software engineering principles.
+%%% END_BLOCK:PROFESSIONAL_SUMMARY %%%
+}
+
+%-----------EDUCATION-----------
+\section{Education}
+\vspace{-2pt}
+\begin{itemize}[leftmargin=0.12in, label={}]
+    \item
+    \begin{tabularx}{\linewidth}{@{}L{0.75\linewidth} R{0.25\linewidth}@{}}
+      \textbf{[UNIVERSITY_NAME]} & [LOCATION] \\
+      \textit{[DEGREE_MAJOR]} & \textit{Graduation: [EXPECTED_GRADUATION_DATE]} \\
+    \end{tabularx}
+    \vspace{-4pt}
+    \begin{itemize}[leftmargin=0.18in, itemsep=-2pt, topsep=0pt, parsep=0pt]
+        \small{
+        \item \textbf{Academic Standing}: Cumulative GPA: \textbf{[GPA]}; Honors: Dean's Honor Roll / Academic Excellence Scholarship.
+        \item \textbf{Relevant Coursework}: Quantitative Finance, Corporate Valuation, Data Structures \& Algorithms, Econometrics, Cloud Systems.
+        }
+    \end{itemize}
+\end{itemize}
+
+%-----------WORK EXPERIENCE-----------
+\section{Professional Experience}
+\vspace{-2pt}
+\begin{itemize}[leftmargin=0.12in, label={}]
+%%% BLOCK:EXPERIENCE_ITEMS %%%
+    \item
+    \begin{tabularx}{\linewidth}{@{}L{0.75\linewidth} R{0.25\linewidth}@{}}
+      \textbf{[SAMPLE_COMPANY_1]} & [LOCATION] \\
+      \textit{[SAMPLE_ROLE_1]} & \textit{[START_DATE_1] -- [END_DATE_1]} \\
+    \end{tabularx}
+    \vspace{-4pt}
+    \begin{itemize}[leftmargin=0.18in, itemsep=-2pt, topsep=0pt, parsep=0pt]
+        \small{
+        \item \textbf{Engineered} automated reporting pipeline in Python and SQL, eliminating 12 hours of weekly reconciliation overhead.
+        \item \textbf{Formulated} quantitative variance analysis models across 15 enterprise accounts with zero audit discrepancies.
+        \item \textbf{Collaborated} with cross-functional leadership to design executive dashboards, accelerating monthly close cycle by 40\%.
+        }
+    \end{itemize}
+
+    \vspace{-2pt}
+    \item
+    \begin{tabularx}{\linewidth}{@{}L{0.75\linewidth} R{0.25\linewidth}@{}}
+      \textbf{[SAMPLE_COMPANY_2]} & [LOCATION] \\
+      \textit{[SAMPLE_ROLE_2]} & \textit{[START_DATE_2] -- [END_DATE_2]} \\
+    \end{tabularx}
+    \vspace{-4pt}
+    \begin{itemize}[leftmargin=0.18in, itemsep=-2pt, topsep=0pt, parsep=0pt]
+        \small{
+        \item \textbf{Developed} predictive classification models in Python (Scikit-Learn) analyzing customer behavior across 100,000+ accounts.
+        \item \textbf{Synthesized} executive presentation decks on market trends and risk factors, delivering actionable recommendations to senior directors.
+        \item \textbf{Automated} ETL data extraction pipelines via RESTful APIs, reducing manual data acquisition time by 50\%.
+        }
+    \end{itemize}
+%%% END_BLOCK:EXPERIENCE_ITEMS %%%
+\end{itemize}
+
+%-----------PROJECTS-----------
+\section{Technical \& Quantitative Projects}
+\vspace{-2pt}
+\begin{itemize}[leftmargin=0.12in, label={}]
+%%% BLOCK:PROJECT_ITEMS %%%
+    \item
+    \begin{tabularx}{\linewidth}{@{}L{0.75\linewidth} R{0.25\linewidth}@{}}
+      \textbf{[PROJECT_NAME_1]} $|$ \small{\textit{Python, SciPy, Monte Carlo, REST API}} & \href{https://[GITHUB_USERNAME]/project1}{\small\textbf{[Code Repository]}} \\
+    \end{tabularx}
+    \vspace{-4pt}
+    \begin{itemize}[leftmargin=0.18in, itemsep=-2pt, topsep=0pt, parsep=0pt]
+        \small{
+        \item \textbf{Architected} quantitative portfolio optimization engine simulating 10,000 Monte Carlo runs under dynamic risk constraints.
+        \item \textbf{Achieved} 18\% higher backtested Sharpe ratio compared to standard benchmark index through Markowitz efficient frontier optimization.
+        }
+    \end{itemize}
+
+    \vspace{-2pt}
+    \item
+    \begin{tabularx}{\linewidth}{@{}L{0.75\linewidth} R{0.25\linewidth}@{}}
+      \textbf{[PROJECT_NAME_2]} $|$ \small{\textit{Python, SQL, PostgreSQL, Docker}} & \href{https://[GITHUB_USERNAME]/project2}{\small\textbf{[Code Repository]}} \\
+    \end{tabularx}
+    \vspace{-4pt}
+    \begin{itemize}[leftmargin=0.18in, itemsep=-2pt, topsep=0pt, parsep=0pt]
+        \small{
+        \item \textbf{Deployed} containerized data ingestion pipeline processing 250,000+ financial records daily with automated data hygiene checks.
+        \item \textbf{Integrated} real-time alerting mechanisms via webhooks, decreasing data pipeline outage detection latency by 75\%.
+        }
+    \end{itemize}
+%%% END_BLOCK:PROJECT_ITEMS %%%
+\end{itemize}
+
+%-----------CREDENTIALS & CERTIFICATIONS-----------
+\section{Verified Credentials \& Certifications}
+\vspace{-2pt}
+\begin{itemize}[leftmargin=0.12in, label={}]
+    \small{
+    \item \textbf{[CERTIFICATION_NAME_1]} -- [ISSUING_ORGANIZATION_1] \hfill \textit{[YEAR_1]}
+    \item \textbf{[CERTIFICATION_NAME_2]} -- [ISSUING_ORGANIZATION_2] \hfill \textit{[YEAR_2]}
+    \item \textbf{[CERTIFICATION_NAME_3]} -- [ISSUING_ORGANIZATION_3] \hfill \textit{[YEAR_3]}
+    }
+\end{itemize}
+
+%-----------SKILLS-----------
+\section{Technical Skills \& Core Competencies}
+\vspace{-2pt}
+\begin{itemize}[leftmargin=0.12in, label={}]
+    \small{
+    \item \textbf{Quantitative \& Analytics}: DCF \& Valuation, Statistical Modeling, Time-Series Forecasting, Risk Analysis, Monte Carlo.
+    \item \textbf{Programming \& Data}: Python (Pandas, NumPy, Scikit-learn, SciPy), SQL (PostgreSQL, BigQuery), Git, Bash, LaTeX.
+    \item \textbf{Systems \& Business Tools}: Advanced Microsoft Excel, PowerBI, Tableau, Linux, Cloud Infrastructure Basics (AWS/GCP).
+    }
+\end{itemize}
+
+\end{document}

@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "version": "2.0.0",
+  "candidate": "[CANDIDATE_NAME]",
+  "summary": {
+    "total_applications": 1,
+    "active_count": 1,
+    "completed_count": 0,
+    "rejected_count": 0,
+    "archived_count": 0
+  },
+  "filter_policy": {
+    "default_action": "bypass_inactive",
+    "rule": "Agents MUST automatically bypass completed, rejected, and archived folders unless explicitly targeting an exact path or requested by the user.",
+    "active_only_flag": "--active-only"
+  },
+  "compilation_targets": {
+    "master_cv": "cv/Harvard_Master_Resume.tex",
+    "active_cvs": [
+      "cv/Harvard_Master_Resume.tex"
+    ],
+    "all_active_targets": [
+      "cv/Harvard_Master_Resume.tex"
+    ]
+  },
+  "active_whitelist": [
+    {
+      "id": "sample_target_role",
+      "company": "[SAMPLE_COMPANY]",
+      "role": "[SAMPLE_ROLE]",
+      "status": "active",
+      "path": "metadata/applications/active/sample_role",
+      "cv_tex": "cv/Harvard_Master_Resume.tex",
+      "skip_agent_react": false,
+      "stage": "Stage 1 Application Ready"
+    }
+  ],
+  "auto_skip_completed": [],
+  "auto_skip_rejected": [],
+  "auto_skip_archived": []
+}
