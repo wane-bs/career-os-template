@@ -50,16 +50,16 @@ OutputFields:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Candidate (Mr.Híu / User)
-    participant Agent as ReAct Agent (DSPy Engine)
-    participant Tools as Sentinel & File Tools
-    participant Protocols as Canned Response Protocol
+    actor User as "Candidate (User)"
+    participant Agent as "ReAct Agent (DSPy Engine)"
+    participant Tools as "Sentinel and File Tools"
+    participant Protocols as "Canned Response Protocol"
 
-    User->>Agent: "Tôi vừa hoàn thành dự án tối ưu hóa danh mục đầu tư..."
-    Note over Agent: Step 1: THOUGHT<br/>Phân loại INTENT_UPDATE_PROJECT<br/>Trích xuất numbers & repo URL
-    Agent->>Tools: Step 2: ACTION<br/>Ghi file metadata/portfolio/projects/proj_*.md<br/>Chạy validate_ssot.py & validate_cv_rules.py
-    Tools-->>Agent: Step 3: OBSERVATION<br/>Exit code 0 (All assertions passed)
-    Note over Agent: Step 4: REFINE / VERIFY<br/>Xác nhận không có số liệu bịa đặt
+    User->>Agent: "Yêu cầu cập nhật dự án tối ưu hóa danh mục đầu tư"
+    Note over Agent: Step 1 (THOUGHT): Phân loại INTENT_UPDATE_PROJECT<br/>Trích xuất verified numbers và repo URL
+    Agent->>Tools: Step 2 (ACTION): Ghi file metadata/portfolio/projects/proj_sample.md<br/>Chạy validate_ssot.py và validate_cv_rules.py
+    Tools-->>Agent: Step 3 (OBSERVATION): Exit code 0 (All assertions passed)
+    Note over Agent: Step 4 (REFINE/VERIFY): Xác nhận số liệu định lượng hợp lệ
     Agent->>Protocols: Áp dụng CANNED_PROJ_CONFIRMATION
     Protocols-->>Agent: Rendered Markdown Template
     Agent->>User: Xuất phản hồi tự động chuẩn hóa với số liệu đã neo

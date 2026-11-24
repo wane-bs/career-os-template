@@ -13,6 +13,13 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Gitleaks Secret & Credential Scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
@@ -28,16 +35,28 @@ jobs:
             texlive-fonts-recommended \
             poppler-utils
 
-      - name: 1. Run SSOT Integrity Sentinel
+      - name: Install Python Dependencies from requirements.txt
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -r requirements.txt
+
+      - name: 1. Run Automated Security & Architecture Test Suite
+        run: |
+          python3 -m unittest tests/test_core_architecture.py -v
+          python3 -m unittest tests/test_integration_pipeline.py -v
+          python3 -m unittest tests/test_ui_apptest.py -v
+          python3 -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: 2. Run SSOT Integrity Sentinel
         run: python3 scripts/validate_ssot.py
 
-      - name: 2. Run Portfolio & Resume Rule Sentinel
+      - name: 3. Run Portfolio & Resume Rule Sentinel
         run: python3 scripts/validate_cv_rules.py
 
-      - name: 3. Run Deterministic Tailoring Pipeline Self-Test
+      - name: 4. Run Deterministic Tailoring Pipeline Self-Test
         run: python3 scripts/tailor_pipeline.py --self-test
 
-      - name: 4. Compile Master Resume & Verify Harvard 1-Page Strictness
+      - name: 5. Compile Master Resume & Verify Harvard 1-Page Strictness
         run: |
           if [ -f cv/Harvard_Master_Resume.tex ]; then
             python3 scripts/compile_cv.py Harvard_Master_Resume.tex

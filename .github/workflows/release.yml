@@ -1,0 +1,205 @@
+name: CareerOS Cross-Platform Release Pipeline
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  pre-release-audit:
+    name: Pre-Release Sentinel & Test Audit
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Gitleaks Secret & Credential Scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install TeX Live & Poppler Utilities
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            texlive-latex-base \
+            texlive-latex-extra \
+            texlive-fonts-recommended \
+            poppler-utils
+
+      - name: Install Python Dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -r requirements.txt
+
+      - name: Run Test Suite (59+ Tests & Security Guardrails)
+        run: |
+          python3 -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Run Core Verification Sentinels
+        run: |
+          python3 scripts/validate_ssot.py
+          python3 scripts/validate_cv_rules.py
+          python3 scripts/tailor_pipeline.py --self-test
+          python3 launcher.py --smoke-test
+
+  build-matrix:
+    name: Build Standalone (${{ matrix.os }})
+    needs: pre-release-audit
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows
+            artifact_name: Windows
+          - os: ubuntu-latest
+            platform: linux
+            artifact_name: Linux
+          - os: macos-latest
+            platform: macos
+            artifact_name: macOS
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Dependencies & PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install pyinstaller
+
+      - name: Compile Standalone Distribution (PyInstaller --onedir)
+        run: |
+          python -m PyInstaller packaging/career_os.spec --noconfirm --clean
+
+      - name: Audit Artifact Security (.env Exclusion Check - Linux/macOS)
+        if: runner.os != 'Windows'
+        run: |
+          if find dist/CareerOS -name ".env*" ! -name ".env.example" | grep -E '\.env($|\.)'; then
+            echo "::error::Credential file (.env) found inside packaged bundle!"
+            exit 1
+          fi
+          echo "Artifact security verified: 0 .env credential files present."
+
+      - name: Audit Artifact Security (.env Exclusion Check - Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $envFiles = Get-ChildItem -Path "dist/CareerOS" -Recurse -Filter ".env*" -File | Where-Object { $_.Name -ne ".env.example" }
+          if ($envFiles.Count -gt 0) {
+            Write-Error "Credential file (.env) found inside packaged bundle!"
+            exit 1
+          }
+          Write-Host "Artifact security verified: 0 .env credential files present."
+
+      - name: Packaging Smoke Test (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: |
+          chmod +x dist/CareerOS/CareerOS
+          OUTPUT=$(./dist/CareerOS/CareerOS --smoke-test)
+          echo "$OUTPUT"
+          if [[ "$OUTPUT" != *"CAREER_OS_SMOKE_TEST_OK"* ]]; then
+            echo "::error::Smoke test confirmation marker missing from binary output!"
+            exit 1
+          fi
+
+      - name: Packaging Smoke Test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $output = & .\dist\CareerOS\CareerOS.exe --smoke-test
+          Write-Host $output
+          if ($output -notmatch "CAREER_OS_SMOKE_TEST_OK") {
+            Write-Error "Smoke test confirmation marker missing from binary output!"
+            exit 1
+          }
+
+      - name: Package Release Assets (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p release-assets
+          cd dist
+          tar -czvf ../release-assets/CareerOS-Linux-x64.tar.gz CareerOS/
+          cd ../release-assets
+          sha256sum CareerOS-Linux-x64.tar.gz > SHA256SUMS-linux.txt
+
+      - name: Package Release Assets (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p release-assets
+          cd dist
+          zip -r ../release-assets/CareerOS-macOS.zip CareerOS/
+          cd ../release-assets
+          shasum -a 256 CareerOS-macOS.zip > SHA256SUMS-macos.txt
+
+      - name: Package Release Assets (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release-assets
+          # Compile Inno Setup installer
+          iscc packaging\windows_installer.iss
+          Move-Item -Path dist\CareerOS-Setup.exe -Destination release-assets\CareerOS-Setup.exe
+          # Create Portable Zip archive
+          Compress-Archive -Path dist\CareerOS -DestinationPath release-assets\CareerOS-Windows-Portable.zip -Force
+          cd release-assets
+          Get-FileHash -Algorithm SHA256 CareerOS-Setup.exe, CareerOS-Windows-Portable.zip | ForEach-Object { "$($_.Hash.ToLower())  $($_.Path | Split-Path -Leaf)" } | Out-File -Encoding utf8 SHA256SUMS-windows.txt
+
+      - name: Upload Platform Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-assets-${{ matrix.platform }}
+          path: release-assets/*
+          retention-days: 7
+
+  publish-release:
+    name: Publish Consolidated GitHub Release
+    needs: build-matrix
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+
+    steps:
+      - name: Download All Platform Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: all-assets
+          pattern: release-assets-*
+          merge-multiple: true
+
+      - name: Consolidate SHA256 Checksums
+        run: |
+          cd all-assets
+          cat SHA256SUMS-*.txt > SHA256SUMS.txt
+          rm -f SHA256SUMS-*.txt
+          echo "=== CONSOLIDATED SHA256SUMS.txt ==="
+          cat SHA256SUMS.txt
+
+      - name: Publish Release via softprops/action-gh-release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: all-assets/*
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

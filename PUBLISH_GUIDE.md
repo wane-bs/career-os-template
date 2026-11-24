@@ -24,7 +24,7 @@ In Architecture v2.0, you don't need to manually rename 14 `.template.*` files o
 # Run one-click bootstrap with your personal details
 python3 scripts/bootstrap.py \
   --name "Jane Doe" \
-  --email "jane.doe@alumni.edu" \
+  --email "jane.doe@example.com" \
   --phone "(+1) 555-0199" \
   --location "New York, NY, USA" \
   --role "Quantitative Analyst" \
@@ -101,7 +101,7 @@ git add .
 git commit -m "feat: CareerOS Architecture v2.0 - DSPy ReAct Engine, Canned Responses & CI/CD"
 
 # 3. Create canonical version tag
-git tag -a v2.0.0 -m "Release CareerOS v2.0.0 (DSPy Program-Centric)"
+git tag -a v2.1.0 -m "Release CareerOS v2.1.0 (Standalone Desktop & FastMCP Release)"
 
 # 4. Link remote and push with tags
 git remote add origin https://github.com/YOUR_ACCOUNT/career-os.git
@@ -109,3 +109,77 @@ git push -u origin main --tags
 ```
 
 Now your GitHub Actions CI (`.github/workflows/ci.yml`) will automatically run all automated Sentinels on every pull request and push!
+
+---
+
+## Step 6: Automated Cross-Platform Release Pipeline (v2.1)
+
+CareerOS includes an automated multi-platform release pipeline (`.github/workflows/release.yml`) triggered on any tag starting with `v*` (or manually via `workflow_dispatch`).
+
+### What the Release Pipeline Produces:
+1. **Pre-Release Audit**: Runs all 59+ unit tests, SSOT sentinels, and Gitleaks scans.
+2. **Multi-Platform Build Matrix**:
+   - **Windows**: Compiles `CareerOS-Setup.exe` (Inno Setup GUI installer) and `CareerOS-Windows-Portable.zip`.
+   - **Linux**: Compiles `CareerOS-Linux-x64.tar.gz`.
+   - **macOS**: Compiles `CareerOS-macOS.zip`.
+3. **Packaging Smoke Test**: Automatically verifies each binary using `--smoke-test` (confirming `CAREER_OS_SMOKE_TEST_OK`).
+4. **Zero-Leakage Guarantee**: Strictly verifies zero `.env` or secret leakage in output packages.
+5. **Release Assets & Checksums**: Attaches all installers and a consolidated `SHA256SUMS.txt` to the GitHub Release.
+
+---
+
+## 🚀 End-User Setup & Daily Usage Guide
+
+If you are an End-User running the pre-compiled binary without developing source code:
+
+### 1. Download & Launch Standalone Binary
+- Download the installer or archive for your operating system from GitHub Releases.
+- **Windows**: Run `CareerOS-Setup.exe` (or unpack `CareerOS-Windows-Portable.zip` and launch `CareerOS.exe`).
+- **Linux**: Unpack `tar -xzf CareerOS-Linux-x64.tar.gz` and run `./CareerOS/CareerOS`.
+- **macOS**: Unpack `CareerOS-macOS.zip` and run `./CareerOS/CareerOS`.
+
+### 2. Workspace Architecture (`CareerOS_Workspace`)
+To protect your personal career achievements, the application separates binaries from user data:
+- **Default Location**: `~/CareerOS_Workspace` (Linux/macOS) or `%USERPROFILE%\CareerOS_Workspace` (Windows).
+- **Custom Location**: Override by setting the `CAREER_OS_HOME` environment variable.
+- **Data Persistence**: Updating or uninstalling CareerOS will **never delete** your personal workspace, SSOT files (`metadata/`), or compiled CV PDFs.
+
+### 3. Configuring the 3 AI Modes
+Open the CareerOS web interface and configure your preferred AI mode in the sidebar:
+1. **Zero-API Prompt Bridge (Stage Token)**:
+   - 100% free; requires zero API keys.
+   - Generates an S0 Stage JWT and clipboard prompt bundle that you paste into any web AI (ChatGPT, Claude, Gemini, DeepSeek).
+   - Paste back the generated JSON response to verify and advance to S3.
+2. **Direct Gemini / OpenAI API (BYOK)**:
+   - Enter your personal API key in the UI sidebar.
+   - Stored securely in your OS Credential Manager (keyring) with safe RAM fallback.
+   - Zero plaintext keys are ever saved to disk.
+3. **Local MCP Server (`--mcp`)**:
+   - Runs FastMCP over `stdio` without launching the web browser.
+   - Zero stdout noise to maintain JSON-RPC protocol integrity.
+
+### 4. 1-Click MCP Connection (Claude Desktop / Cursor)
+To connect CareerOS directly to Claude Desktop or Cursor:
+1. Launch CareerOS in MCP mode or generate the config from the SSOT tab.
+2. Add the following to your Claude Desktop configuration (`claude_desktop_config.json`):
+   ```json
+   {
+     "mcpServers": {
+       "career-os": {
+         "command": "CareerOS",
+         "args": ["--mcp"],
+         "env": {
+           "CAREER_OS_HOME": "${CAREER_OS_HOME}"
+         }
+       }
+     }
+   }
+   ```
+
+### 5. LaTeX Toolchain Installation & PDF Export
+To compile Harvard 1-Page resumes to PDF locally:
+- **Windows**: Install [MiKTeX](https://miktex.org/) or TeX Live.
+- **Linux**: `sudo apt-get install -y texlive-latex-base texlive-latex-extra texlive-fonts-recommended poppler-utils`.
+- **macOS**: `brew install --cask mactex-no-gui && brew install poppler`.
+- **Strategy B (Overleaf Fallback)**: If you do not have LaTeX installed locally, click "Copy LaTeX Code" in Tab 2 (Auto CV Compiler) and paste it directly into [Overleaf](https://www.overleaf.com/) to compile into PDF.
+

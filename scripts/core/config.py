@@ -6,18 +6,89 @@ Loads template.config.json and provides structured access to placeholders,
 guardrail rules, leakage patterns, and token substitution utilities.
 """
 
+import os
+import sys
+import shutil
 import json
 from pathlib import Path
 from typing import Dict, List, Tuple, Any, Optional
+
+IS_FROZEN: bool = getattr(sys, "frozen", False)
+
+if IS_FROZEN:
+    BUNDLE_DIR: Path = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent.parent)).resolve()
+    WORKSPACE_DIR: Path = Path(os.environ.get("CAREER_OS_HOME", Path.home() / "CareerOS_Workspace")).resolve()
+else:
+    BUNDLE_DIR: Path = Path(__file__).resolve().parent.parent.parent
+    if "CAREER_OS_HOME" in os.environ:
+        WORKSPACE_DIR: Path = Path(os.environ["CAREER_OS_HOME"]).resolve()
+    else:
+        WORKSPACE_DIR: Path = BUNDLE_DIR
+
+
+def ensure_workspace(
+    bundle_dir: Optional[Path] = None,
+    workspace_dir: Optional[Path] = None,
+    force_copy: bool = False,
+) -> Path:
+    """
+    Ensures that WORKSPACE_DIR exists. If running under a frozen bundle or if
+    explicitly separate, automatically populates the active workspace from BUNDLE_DIR
+    on first run.
+    """
+    b_dir = (bundle_dir or BUNDLE_DIR).resolve()
+    w_dir = (workspace_dir or WORKSPACE_DIR).resolve()
+
+    if not w_dir.exists():
+        w_dir.mkdir(parents=True, exist_ok=True)
+
+    target_config = w_dir / "template.config.json"
+    is_separate = b_dir != w_dir
+
+    if (is_separate and not target_config.exists()) or force_copy:
+        ignored_names = {".git", "__pycache__", ".venv", "venv", "dist", ".pytest_cache"}
+        if b_dir.exists():
+            for item in b_dir.iterdir():
+                if item.name in ignored_names:
+                    continue
+                dest_item = w_dir / item.name
+                if not dest_item.exists() or force_copy:
+                    if item.is_dir():
+                        shutil.copytree(
+                            item,
+                            dest_item,
+                            ignore=shutil.ignore_patterns(".git", "__pycache__", ".venv", "venv", "dist", ".pytest_cache"),
+                            dirs_exist_ok=True,
+                        )
+                    else:
+                        shutil.copy2(item, dest_item)
+
+    return w_dir
+
+
+# Auto-populate workspace on first run if frozen or explicitly isolated via CAREER_OS_HOME
+if IS_FROZEN or (BUNDLE_DIR != WORKSPACE_DIR and not (WORKSPACE_DIR / "template.config.json").exists()):
+    try:
+        ensure_workspace(BUNDLE_DIR, WORKSPACE_DIR)
+    except Exception:
+        pass
 
 
 class TemplateConfig:
     """Manages template-level dynamic parameters, tokens, and safety guardrails."""
 
-    _DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent.parent.parent / "template.config.json"
+    _DEFAULT_CONFIG_PATH = WORKSPACE_DIR / "template.config.json"
 
     def __init__(self, config_path: Optional[Path] = None):
-        self.config_path = config_path or self._DEFAULT_CONFIG_PATH
+        if config_path:
+            self.config_path = config_path
+        else:
+            if self._DEFAULT_CONFIG_PATH.exists():
+                self.config_path = self._DEFAULT_CONFIG_PATH
+            elif (BUNDLE_DIR / "template.config.json").exists():
+                self.config_path = BUNDLE_DIR / "template.config.json"
+            else:
+                self.config_path = self._DEFAULT_CONFIG_PATH
         self.raw_data: Dict[str, Any] = self._load_config()
 
         self.version: str = self.raw_data.get("version", "2.0.0")
@@ -94,6 +165,11 @@ class TemplateConfig:
     def leakage_patterns(self) -> List[str]:
         """Return list of regex patterns identifying local path leakages."""
         return self.guardrails.get("leakage_patterns", [])
+
+    @property
+    def secret_patterns(self) -> List[str]:
+        """Return list of regex patterns identifying leaked API keys and tokens."""
+        return self.guardrails.get("secret_patterns", [])
 
     @property
     def max_char_per_bullet(self) -> int:

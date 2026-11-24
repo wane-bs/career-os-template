@@ -1,8 +1,14 @@
 # CareerOS Pre-Commit Guardrails (Architecture v2.0)
-# Enforces automated SSOT integrity and CV styling checks prior to commit.
+# Enforces automated SSOT integrity, security/secret leakage audits, and CV styling checks prior to commit.
 repos:
   - repo: local
     hooks:
+      - id: security-leakage-audit
+        name: Security, Secret & Zero-Leakage Sentinel
+        entry: python3 -m unittest discover -s tests -p "test_*.py"
+        language: system
+        pass_filenames: false
+        always_run: true
       - id: validate-ssot
         name: SSOT Integrity Sentinel
         entry: python3 scripts/validate_ssot.py
@@ -21,3 +27,7 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.18.2
+    hooks:
+      - id: gitleaks

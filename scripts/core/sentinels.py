@@ -193,6 +193,8 @@ class SSOTSentinel(AbstractSentinel):
 
         email_regex = re.compile(r'[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+')
         leakage_patterns = [re.compile(p) for p in self.config.leakage_patterns]
+        secret_patterns = [re.compile(p) for p in self.config.secret_patterns]
+        secret_checks = 0
 
         # 2. Directory Tree Scan
         for target_dir in self.target_dirs:
@@ -246,6 +248,14 @@ class SSOTSentinel(AbstractSentinel):
                                 f"❌ [LOCAL PATH LEAKAGE] Found prohibited local path matching '{lp.pattern}' in: {rel_path}"
                             )
 
+                    # Secret leakage detection
+                    for sp in secret_patterns:
+                        secret_checks += 1
+                        if sp.search(content):
+                            self.errors.append(
+                                f"❌ [SECRET LEAKAGE] Found prohibited secret matching pattern '{sp.pattern}' in: {rel_path}"
+                            )
+
                     # Email checks
                     if file not in self.RULE_FILES:
                         found_emails = email_regex.findall(content)
@@ -280,7 +290,7 @@ class SSOTSentinel(AbstractSentinel):
         payload_errs = self.audit_payload_numbers(ssot_numbers)
         self.errors.extend(payload_errs)
 
-        total_assertions = anchor_checks + syntax_checks + email_checks + forbidden_checks + leakage_checks + len(ssot_numbers)
+        total_assertions = anchor_checks + syntax_checks + email_checks + forbidden_checks + leakage_checks + secret_checks + len(ssot_numbers)
 
         if json_mode:
             output_payload = {
@@ -313,6 +323,7 @@ class SSOTSentinel(AbstractSentinel):
         print(f"   • Leakage Path Checks:       {leakage_checks} passed")
         print(f"   • Email Integrity Checks:    {email_checks} passed")
         print(f"   • Forbidden Terms Scanned:   {forbidden_checks} passed")
+        print(f"   • Secret Pattern Checks:     {secret_checks} passed")
         print(f"   • Verified SSOT Metrics:     {len(ssot_numbers)} numbers registered")
         print(f"   • Total Assertions Verified: {total_assertions}")
         print("-" * 75)

@@ -1,0 +1,5 @@
+# Career OS Dependencies
+streamlit>=1.30.0
+google-adk>=2.15.0
+mcp>=2.3.0
+keyring>=25.0.0

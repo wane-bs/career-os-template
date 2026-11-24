@@ -1,17 +1,40 @@
 """
 Core OOP Modules for CareerOS Template Engine (v2.0)
-Provides centralized configuration, LaTeX formatting, guardrails evaluation, and sentinels.
+Provides centralized configuration, LaTeX formatting, guardrails evaluation,
+sentinels, secret vault, stage token verification, ADK orchestration, and MCP server.
 """
 
-from .config import TemplateConfig
+from .config import (
+    TemplateConfig,
+    BUNDLE_DIR,
+    WORKSPACE_DIR,
+    IS_FROZEN,
+    ensure_workspace,
+)
 from .latex_adapter import LaTeXSafeAdapter
 from .guardrails import DeterministicGuardrailEvaluator
 from .sentinels import SSOTSentinel, CVRulesSentinel
+from .secret_vault import CompliantSecretVault
+from .stage_token import StageTokenManager
+from .adk_orchestrator import AIProviderGateway, AIMode, CoreToolRegistry
+from .mcp_server import mcp_server, create_mcp_server, generate_desktop_mcp_config
 
 __all__ = [
     "TemplateConfig",
+    "BUNDLE_DIR",
+    "WORKSPACE_DIR",
+    "IS_FROZEN",
+    "ensure_workspace",
     "LaTeXSafeAdapter",
     "DeterministicGuardrailEvaluator",
     "SSOTSentinel",
     "CVRulesSentinel",
+    "CompliantSecretVault",
+    "StageTokenManager",
+    "AIProviderGateway",
+    "AIMode",
+    "CoreToolRegistry",
+    "mcp_server",
+    "create_mcp_server",
+    "generate_desktop_mcp_config",
 ]

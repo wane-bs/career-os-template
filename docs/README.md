@@ -11,34 +11,41 @@ CareerOS separates empirical evidence from output presentations using determinis
 
 ```mermaid
 flowchart TD
-    subgraph Layer1["1. SSOT Data & Contract Layer"]
+    subgraph Layer1["1. SSOT Data and Contract Layer"]
         GT["GROUND_TRUTH.template.md<br/><i>Canonical Identity Anchor</i>"]
-        PROF["profile.template.md<br/><i>Verified Contact & Education</i>"]
-        PORT["metadata/portfolio/**<br/><i>YAML Frontmatter STAR Records</i>"]
+        PROF["profile.template.md<br/><i>Verified Contact and Education</i>"]
+        PORT["metadata/portfolio/<br/><i>YAML Frontmatter STAR Records</i>"]
     end
 
-    subgraph Layer2["2. DSPy ReAct Ingestion & Reasoning Engine"]
-        REACT["ReAct Engine (scripts/react_update_engine.py)<br/>Thought ➔ Action ➔ Observation"]
+    subgraph Layer2["2. DSPy ReAct Ingestion and Reasoning Engine"]
+        REACT["ReAct Engine (scripts/react_update_engine.py)<br/>Thought &rarr; Action &rarr; Observation"]
         PAYLOAD["tailored_payload.json<br/><i>Structured Candidate Data</i>"]
     end
 
-    subgraph Layer3["3. Automated Sentinels & Objective Functions"]
-        SSOT_S["validate_ssot.py<br/><i>Nums(Payload) ⊆ Nums(SSOT)</i>"]
-        RULE_S["validate_cv_rules.py<br/><i>YAML Schema & Project Links</i>"]
+    subgraph Layer3["3. Automated Sentinels and Objective Functions"]
+        SSOT_S["validate_ssot.py<br/><i>Nums(Payload) &sube; Nums(SSOT)</i>"]
+        RULE_S["validate_cv_rules.py<br/><i>YAML Schema and Project Links</i>"]
         ATS_S["pdftotext ATS Scanner<br/><i>Lexical Keyword Match (100%)</i>"]
     end
 
-    subgraph Layer4["4. Presentation & Deterministic LaTeX Adapter"]
-        ADAPTER["LaTeXSafeAdapter (scripts/tailor_pipeline.py)<br/><i>Escapes % & $ # _ { }</i>"]
+    subgraph Layer4["4. Presentation and Deterministic LaTeX Adapter"]
+        ADAPTER["LaTeXSafeAdapter (scripts/tailor_pipeline.py)<br/><i>Escapes LaTeX Special Characters</i>"]
         TEX["cv/Harvard_Master_Resume.template.tex<br/><i>Block Markers Layout</i>"]
-        COMPILER["scripts/compile_cv.py<br/><i>Multi-pass pdflatex + pdfinfo Pages==1</i>"]
+        COMPILER["scripts/compile_cv.py<br/><i>Multi-pass pdflatex + pdfinfo (1 Page)</i>"]
         PDF["dist/pdf/*.pdf<br/><i>Harvard 1-Page Certified</i>"]
     end
 
-    Layer1 --> Layer2
-    Layer2 --> Layer3
-    Layer3 --> Layer4
+    PORT --> REACT
+    GT -.-> REACT
+    PROF -.-> REACT
+    REACT --> PAYLOAD
+    PAYLOAD --> SSOT_S
+    PAYLOAD --> ADAPTER
+    ADAPTER --> TEX
+    TEX --> COMPILER
+    COMPILER --> PDF
     PDF --> ATS_S
+    PDF --> RULE_S
 ```
 
 ---
@@ -63,11 +70,11 @@ Applications transition through 5 deterministic states to maintain $O(1)$ scan p
 
 ```mermaid
 stateDiagram-v2
-    [*] --> draft: Create folder under active/<role>/
-    draft --> validated: Complete context.md & tailored_payload.json (Pass SSOT)
+    [*] --> draft: Create folder under active/[role]/
+    draft --> validated: Complete context.md and tailored_payload.json (Pass SSOT)
     validated --> compiled: compile_cv.py --payload (Pass 1-Page Strictness)
-    compiled --> applied: Submit CV & create git tag applied/<role>-<YYYYMMDD>
-    applied --> archived: Cycle completed -> Move to applications/archived/
+    compiled --> applied: Submit CV and create git tag applied/[role]-[YYYYMMDD]
+    applied --> archived: Cycle completed: Move to applications/archived/
     archived --> [*]
 ```
 

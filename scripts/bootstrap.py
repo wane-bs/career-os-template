@@ -8,6 +8,7 @@ Supports dynamic CLI flags and custom template.config.json.
 """
 
 import sys
+import re
 import argparse
 import subprocess
 from pathlib import Path
@@ -156,6 +157,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    import re
-    from typing import Tuple
     sys.exit(main())

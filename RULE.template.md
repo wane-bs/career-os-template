@@ -22,13 +22,19 @@ career-os/
 ├── README.md                     # Overview & Quick Start
 ├── PUBLISH_GUIDE.md              # Publishing Guide for GitHub
 ├── RULE.md                       # Master System Rules & SSOT Guardrails
+├── template.config.json          # Dynamic parameters & guardrails configuration
 ├── .agentignore                  # Context Boundary Rules for AI Agents
 ├── .agents/                      # Autonomous Agent Protocols
 │   ├── hooks/
 │   │   └── applications_filter.json # Active/Archive Application Routing Hook
+│   ├── protocols/                # Standardized Canned Protocols & Matrix
+│   │   ├── canned_responses.md   # Human-readable response templates
+│   │   ├── canned_responses.json # Machine-readable protocol registry
+│   │   └── tool_routing_matrix.md# Tool, skill & MCP routing matrix
 │   └── workflows/
-│       ├── career_tracking_workflow.md # 4-step Career Tracking (LIA)
-│       └── cv_tailor_workflow.md       # 4-part JD Decoding & CV Tailoring
+│       ├── career_tracking_workflow.md        # 4-step Career Tracking (LIA)
+│       ├── cv_tailor_workflow.md              # 4-part JD Decoding & CV Tailoring
+│       └── information_update_react_workflow.md # 4-step ReAct update loop
 ├── metadata/                     # SSOT Storage Layer
 │   ├── core/                     # [Tier 1] Supreme SSOT (Ground truth, profile, skills)
 │   │   ├── GROUND_TRUTH.md       # Canonical Anchor of immutable values
@@ -54,11 +60,20 @@ career-os/
 │   └── Harvard_Master_Resume.tex # Strictly 1-page Harvard Resume template
 ├── docs/                         # Internal System Documentation Hub
 │   ├── README.md                 # System Architecture & Operations
-│   └── SYSTEM_GUIDE.md           # Operating manual & troubleshooting guide
+│   ├── SYSTEM_GUIDE.md           # Operating manual & troubleshooting guide
+│   └── RELEASE_NOTES_v2.0.md     # Version 2.0 release notes
+├── tests/                        # Security & Deterministic Test Suites
+│   ├── test_security_leakage.py  # Zero-leakage & PII/Secret sentinel
+│   └── test_bootstrap_dynamics.py# Parameter substitution tests
 └── scripts/                      # Automation & Sentinel Scripts
+    ├── bootstrap.py              # Repository initializer
+    ├── react_update_engine.py    # DSPy ReAct interaction engine
+    ├── one_click_tailor.py       # One-click JD-to-PDF pipeline
+    ├── tailor_pipeline.py        # LaTeXSafeAdapter & Guardrail evaluator
     ├── compile_cv.py             # LaTeX compiler with Page Count Sentinel
     ├── validate_ssot.py          # Continuous SSOT integrity auditor
-    └── validate_cv_rules.py      # Structural rules and links validator
+    ├── validate_cv_rules.py      # Structural rules and links validator
+    └── core/                     # OOP architecture modules (Config, Guardrails, Sentinels)
 ```
 
 ---

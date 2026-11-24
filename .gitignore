@@ -5,6 +5,7 @@ config.json
 
 # Build outputs
 dist/
+build/
 dist/pdf/
 dist/aux/
 

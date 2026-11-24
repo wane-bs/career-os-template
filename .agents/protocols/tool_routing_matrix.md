@@ -10,12 +10,12 @@
 flowchart LR
     INTENT["User Update Intent"] --> ROUTER{"DSPy Intent Router"}
     
-    ROUTER -->|Experience / STAR| S_EXP["Skills: cv-ssot, career-path-lia<br/>Tools: validate_ssot, tailor_pipeline"]
-    ROUTER -->|Project / Code| S_PROJ["Skills: cv-ssot, core-test<br/>MCP: stitch (Web UI)<br/>Tools: validate_cv_rules"]
-    ROUTER -->|Credential| S_CRED["Skills: cv-ssot<br/>MCP: google-developer-knowledge<br/>Tools: validate_ssot"]
-    ROUTER -->|Core Profile / GPA| S_CORE["Skills: cv-ssot<br/>Tools: validate_ssot (2-way sync)"]
-    ROUTER -->|Roadmap / LIA| S_LIA["Skills: career-path-lia, talent-pool-manager<br/>MCP: notebooklm<br/>Tools: Git Tag CLI"]
-    ROUTER -->|Target JD Ingestion| S_JD["Skills: job-application-architect, cv-generator<br/>Tools: compile_cv --payload, pdftotext"]
+    ROUTER -->|"Experience / STAR"| S_EXP["Skills: cv-ssot, career-path-lia<br/>Tools: validate_ssot, tailor_pipeline"]
+    ROUTER -->|"Project / Code"| S_PROJ["Skills: cv-ssot, core-test<br/>MCP: stitch (Web UI)<br/>Tools: validate_cv_rules"]
+    ROUTER -->|"Credential"| S_CRED["Skills: cv-ssot<br/>MCP: google-developer-knowledge<br/>Tools: validate_ssot"]
+    ROUTER -->|"Core Profile / GPA"| S_CORE["Skills: cv-ssot<br/>Tools: validate_ssot (2-way sync)"]
+    ROUTER -->|"Roadmap / LIA"| S_LIA["Skills: career-path-lia, talent-pool-manager<br/>MCP: notebooklm<br/>Tools: Git Tag CLI"]
+    ROUTER -->|"Target JD Ingestion"| S_JD["Skills: job-application-architect, cv-generator<br/>Tools: compile_cv --payload, pdftotext"]
 ```
 
 ---

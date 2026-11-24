@@ -12,7 +12,7 @@ import json
 import argparse
 from pathlib import Path
 from dataclasses import dataclass
-from typing import Dict, List, Tuple, Any, Optional
+from typing import Dict, List, Tuple, Any, Optional, Union
 
 WORKSPACE_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(WORKSPACE_ROOT / "scripts"))
@@ -90,16 +90,19 @@ class TailorEngine:
         parsed_experiences: List[Dict[str, Any]] = []
         parsed_projects: List[Dict[str, Any]] = []
 
-        summary = payload_dict.get("summary", "")
+        summary = payload_dict.get("summary") or payload_dict.get("professional_summary", "")
 
         for exp in payload_dict.get("experiences", []):
             exp_bullets = []
+            exp_entity_id = exp.get("entity_id") or exp.get("id", "")
             for b in exp.get("bullets", []):
+                b_dict = b if isinstance(b, dict) else {}
+                bullet_source_id = b_dict.get("source_entity_id") or exp_entity_id
                 bullet_obj = TailoredBulletSignature(
-                    id=b.get("id", "b_anon"),
-                    source_entity_id=exp.get("entity_id", ""),
-                    raw_text=b.get("text", "") if isinstance(b, dict) else str(b),
-                    keywords=b.get("keywords", []) if isinstance(b, dict) else [],
+                    id=b_dict.get("id", "b_anon") if isinstance(b, dict) else "b_anon",
+                    source_entity_id=bullet_source_id,
+                    raw_text=b_dict.get("text", "") if isinstance(b, dict) else str(b),
+                    keywords=b_dict.get("keywords", []) if isinstance(b, dict) else [],
                 )
                 exp_bullets.append(bullet_obj)
                 all_bullets.append(bullet_obj)
@@ -114,12 +117,15 @@ class TailorEngine:
 
         for proj in payload_dict.get("projects", []):
             proj_bullets = []
+            proj_entity_id = proj.get("entity_id") or proj.get("id", "")
             for b in proj.get("bullets", []):
+                b_dict = b if isinstance(b, dict) else {}
+                bullet_source_id = b_dict.get("source_entity_id") or proj_entity_id
                 bullet_obj = TailoredBulletSignature(
-                    id=b.get("id", "b_anon"),
-                    source_entity_id=proj.get("entity_id", ""),
-                    raw_text=b.get("text", "") if isinstance(b, dict) else str(b),
-                    keywords=b.get("keywords", []) if isinstance(b, dict) else [],
+                    id=b_dict.get("id", "b_anon") if isinstance(b, dict) else "b_anon",
+                    source_entity_id=bullet_source_id,
+                    raw_text=b_dict.get("text", "") if isinstance(b, dict) else str(b),
+                    keywords=b_dict.get("keywords", []) if isinstance(b, dict) else [],
                 )
                 proj_bullets.append(bullet_obj)
                 all_bullets.append(bullet_obj)
@@ -127,11 +133,78 @@ class TailorEngine:
             parsed_projects.append({
                 "name": proj.get("name", "[PROJECT_NAME]"),
                 "tech_stack": proj.get("tech_stack", "[TECH_STACK]"),
-                "repo_url": proj.get("repo_url", ""),
+                "repo_url": proj.get("repo_url") or proj.get("repository", ""),
                 "bullets": proj_bullets,
             })
 
         return (all_bullets, parsed_experiences, parsed_projects, summary)
+
+    def normalize_payload(
+        self,
+        payload_data: Union[str, Dict[str, Any]],
+        ssot_registry: Optional[Dict[str, Dict[str, Any]]] = None,
+    ) -> Dict[str, Any]:
+        """Normalizes various payload formats (e.g. tailored_bullets array) into canonical experiences/projects."""
+        payload: Dict[str, Any] = (
+            json.loads(payload_data) if isinstance(payload_data, str) else dict(payload_data)
+        )
+        if "experiences" in payload or "projects" in payload:
+            return payload
+
+        if "tailored_bullets" in payload:
+            registry = ssot_registry or self.load_ssot_portfolio_registry()
+            exps: Dict[str, Dict[str, Any]] = {}
+            projs: Dict[str, Dict[str, Any]] = {}
+
+            for b in payload.get("tailored_bullets", []):
+                b_dict = b if isinstance(b, dict) else {}
+                eid = b_dict.get("source_entity_id", "")
+                meta = registry.get(eid, {})
+                if eid.startswith("proj") or "tech_stack" in meta:
+                    if eid not in projs:
+                        projs[eid] = {
+                            "name": meta.get("name", eid),
+                            "tech_stack": meta.get("tech_stack", ""),
+                            "repo_url": meta.get("repo_url", ""),
+                            "entity_id": eid,
+                            "bullets": [],
+                        }
+                    projs[eid]["bullets"].append(b_dict)
+                else:
+                    if eid not in exps:
+                        exps[eid] = {
+                            "company": meta.get("company", eid),
+                            "role": meta.get("role", ""),
+                            "duration": meta.get("duration", ""),
+                            "location": meta.get("location", ""),
+                            "entity_id": eid,
+                            "bullets": [],
+                        }
+                    exps[eid]["bullets"].append(b_dict)
+
+            payload["experiences"] = list(exps.values())
+            payload["projects"] = list(projs.values())
+
+        return payload
+
+    def tailor_latex_template(
+        self,
+        template_input: Union[Path, str],
+        payload_data: Union[str, Dict[str, Any]],
+        ssot_registry: Optional[Dict[str, Dict[str, Any]]] = None,
+    ) -> Tuple[bool, str, List[str]]:
+        """Convenience method combining registry loading, payload normalization, and LaTeX rendering."""
+        reg = ssot_registry if ssot_registry is not None else self.load_ssot_portfolio_registry()
+
+        if isinstance(template_input, Path):
+            template_content = template_input.read_text(encoding="utf-8")
+        elif isinstance(template_input, str) and "\n" not in template_input and Path(template_input).exists():
+            template_content = Path(template_input).read_text(encoding="utf-8")
+        else:
+            template_content = str(template_input)
+
+        normalized = self.normalize_payload(payload_data, reg)
+        return self.render_latex_template(template_content, normalized, reg)
 
     def render_latex_template(
         self,
@@ -142,8 +215,14 @@ class TailorEngine:
         """Validate payload grounding and substitute blocks into LaTeX."""
         all_bullets, experiences, projects, summary = self.parse_payload(payload_data)
 
-        # 1. Assert Complete & Grounded via Guardrails
-        is_grounded, all_errors = self.guardrail.verify_groundedness(all_bullets, ssot_registry)
+        # 1. Assert Complete & Grounded via Guardrails per entry
+        all_errors: List[str] = []
+        for exp in experiences:
+            _, errs = self.guardrail.verify_groundedness(exp["bullets"], ssot_registry)
+            all_errors.extend(errs)
+        for proj in projects:
+            _, errs = self.guardrail.verify_groundedness(proj["bullets"], ssot_registry)
+            all_errors.extend(errs)
 
         rendered_tex = template_content
 
@@ -155,10 +234,8 @@ class TailorEngine:
                 re.DOTALL,
             )
             if pattern.search(rendered_tex):
-                rendered_tex = pattern.sub(
-                    f"%%% BLOCK:PROFESSIONAL_SUMMARY %%%\n{safe_summary}\n%%% END_BLOCK:PROFESSIONAL_SUMMARY %%%",
-                    rendered_tex,
-                )
+                repl_summary = f"%%% BLOCK:PROFESSIONAL_SUMMARY %%%\n{safe_summary}\n%%% END_BLOCK:PROFESSIONAL_SUMMARY %%%"
+                rendered_tex = pattern.sub(lambda _: repl_summary, rendered_tex)
 
         # 3. Substitute Experience Block
         if experiences:
@@ -174,10 +251,8 @@ class TailorEngine:
                 re.DOTALL,
             )
             if pattern.search(rendered_tex):
-                rendered_tex = pattern.sub(
-                    f"%%% BLOCK:EXPERIENCE_ITEMS %%%\n{exp_combined}\n%%% END_BLOCK:EXPERIENCE_ITEMS %%%",
-                    rendered_tex,
-                )
+                repl_exp = f"%%% BLOCK:EXPERIENCE_ITEMS %%%\n{exp_combined}\n%%% END_BLOCK:EXPERIENCE_ITEMS %%%"
+                rendered_tex = pattern.sub(lambda _: repl_exp, rendered_tex)
 
         # 4. Substitute Project Block
         if projects:
@@ -193,10 +268,8 @@ class TailorEngine:
                 re.DOTALL,
             )
             if pattern.search(rendered_tex):
-                rendered_tex = pattern.sub(
-                    f"%%% BLOCK:PROJECT_ITEMS %%%\n{proj_combined}\n%%% END_BLOCK:PROJECT_ITEMS %%%",
-                    rendered_tex,
-                )
+                repl_proj = f"%%% BLOCK:PROJECT_ITEMS %%%\n{proj_combined}\n%%% END_BLOCK:PROJECT_ITEMS %%%"
+                rendered_tex = pattern.sub(lambda _: repl_proj, rendered_tex)
 
         return (len(all_errors) == 0, rendered_tex, all_errors)
 

@@ -1,0 +1,457 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Google ADK Hybrid Agent Orchestrator & Lifecycle Gateways (CareerOS v2.0).
+Binds Google ADK (LlmAgent, LoopAgent, FunctionTool) to CareerOS Core Engines:
+- SSOTSentinel, TailorEngine, CVRulesSentinel, and LaTeX Compiler.
+- Enforces cryptographic StageToken verification via ADK before_tool_callback / after_tool_callback.
+- Masks PII dynamically via ADK before_model_callback.
+- AIProviderGateway supports BYOK (Gemini), MCP (External Tool Calling), and BRIDGE (Zero-API Prompt Bridge).
+"""
+
+import os
+import sys
+import json
+import uuid
+import hashlib
+from pathlib import Path
+from typing import Dict, List, Tuple, Any, Optional, Union, Callable
+
+try:
+    from google.adk.agents import LlmAgent, LoopAgent
+    from google.adk.tools import FunctionTool, BaseTool
+    from google.adk.agents.context import Context
+    from google.adk.models.llm_request import LlmRequest
+    ADK_AVAILABLE = True
+except ImportError:
+    LlmAgent = None
+    LoopAgent = None
+    FunctionTool = None
+    BaseTool = None
+    Context = None
+    LlmRequest = None
+    ADK_AVAILABLE = False
+
+from .config import TemplateConfig, WORKSPACE_DIR, ensure_workspace
+from .secret_vault import CompliantSecretVault
+from .stage_token import StageTokenManager
+from .sentinels import SSOTSentinel, CVRulesSentinel
+
+
+class AIMode:
+    BYOK = "BYOK"
+    MCP = "MCP"
+    BRIDGE = "BRIDGE"
+
+
+class CoreToolRegistry:
+    """Provides pure callable functions wrapped as Google ADK tools."""
+
+    def __init__(
+        self,
+        workspace_dir: Optional[Path] = None,
+        config: Optional[TemplateConfig] = None,
+        token_mgr: Optional[StageTokenManager] = None,
+    ):
+        self.workspace_dir = (workspace_dir or WORKSPACE_DIR).resolve()
+        self.config = config or TemplateConfig(self.workspace_dir / "template.config.json")
+        self.token_mgr = token_mgr or StageTokenManager()
+
+    def validate_ssot(self, json_errors: bool = False, stage_token: Optional[str] = None) -> Dict[str, Any]:
+        """Validates Single Source of Truth integrity across all portfolio markdown files."""
+        sentinel = SSOTSentinel(self.workspace_dir, config=self.config)
+        success = sentinel.run_audit(json_mode=json_errors)
+        return {
+            "tool": "validate_ssot",
+            "success": bool(success),
+            "errors": sentinel.errors,
+            "warnings": sentinel.warnings,
+        }
+
+    def tailor_pipeline(
+        self,
+        payload_data: Union[str, Dict[str, Any]],
+        template_path: Optional[str] = None,
+        stage_token: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Tailors LaTeX resume bullets against SSOT grounding constraints."""
+        sys.path.insert(0, str(self.workspace_dir / "scripts"))
+        try:
+            from tailor_pipeline import TailorEngine
+            engine = TailorEngine(self.workspace_dir, config=self.config)
+            
+            raw_payload = (
+                json.loads(payload_data) if isinstance(payload_data, str) else payload_data
+            )
+            tmpl = (
+                Path(template_path)
+                if template_path
+                else self.workspace_dir / "cv" / "Harvard_Master_Resume.tex"
+            )
+            if not tmpl.exists():
+                tmpl = self.workspace_dir / "cv" / "Harvard_Master_Resume.template.tex"
+
+            success, rendered_tex, errors = engine.tailor_latex_template(tmpl, raw_payload)
+            return {
+                "tool": "tailor_pipeline",
+                "success": bool(success),
+                "rendered_length": len(rendered_tex) if rendered_tex else 0,
+                "errors": errors,
+            }
+        except Exception as e:
+            return {
+                "tool": "tailor_pipeline",
+                "success": False,
+                "error": str(e),
+                "errors": [str(e)],
+            }
+
+    def validate_cv_rules(self, stage_token: Optional[str] = None) -> Dict[str, Any]:
+        """Validates Harvard resume structure, single-page strictness, and ATS compliance."""
+        sentinel = CVRulesSentinel(self.workspace_dir, config=self.config)
+        success = sentinel.run_audit()
+        return {
+            "tool": "validate_cv_rules",
+            "success": bool(success),
+            "errors": sentinel.errors,
+        }
+
+    def compile_cv(
+        self,
+        tex_path: Optional[str] = None,
+        output_stem: Optional[str] = None,
+        stage_token: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Compiles LaTeX source to PDF ensuring aux file isolation and single-page strictness."""
+        sys.path.insert(0, str(self.workspace_dir / "scripts"))
+        try:
+            import compile_cv as compiler
+            target = (
+                Path(tex_path).resolve()
+                if tex_path
+                else self.workspace_dir / "cv" / "Harvard_Master_Resume.tex"
+            )
+            if not target.exists():
+                target = self.workspace_dir / "cv" / "Harvard_Master_Resume.template.tex"
+
+            success = compiler.compile_tex_file(target, output_stem=output_stem)
+            pdf_path = self.workspace_dir / "dist" / "pdf" / f"{output_stem or target.stem}.pdf"
+            return {
+                "tool": "compile_cv",
+                "success": bool(success),
+                "pdf_path": str(pdf_path) if pdf_path.exists() else None,
+            }
+        except Exception as e:
+            return {
+                "tool": "compile_cv",
+                "success": False,
+                "error": str(e),
+            }
+
+    def export_adk_tools(self) -> List[Any]:
+        """Exports tools as ADK FunctionTool instances."""
+        if not ADK_AVAILABLE or FunctionTool is None:
+            return []
+
+        return [
+            FunctionTool(self.validate_ssot),
+            FunctionTool(self.tailor_pipeline),
+            FunctionTool(self.validate_cv_rules),
+            FunctionTool(self.compile_cv),
+        ]
+
+
+class ADKLifecycleCallbacks:
+    """Implements Google ADK lifecycle hooks enforcing StageTokens and PII masking."""
+
+    STAGE_TRANSITIONS: Dict[str, Tuple[str, str]] = {
+        "validate_ssot": ("S0", "S1"),
+        "tailor_pipeline": ("S1", "S2"),
+        "validate_cv_rules": ("S2", "S3"),
+        "compile_cv": ("S3", "S4_COMPLETE"),
+    }
+
+    def __init__(
+        self,
+        token_mgr: StageTokenManager,
+        vault: CompliantSecretVault,
+        ai_mode: str = AIMode.BYOK,
+    ):
+        self.token_mgr = token_mgr
+        self.vault = vault
+        self.ai_mode = ai_mode
+
+    def before_tool_callback(self, tool: Any, args: Dict[str, Any], context: Any) -> Optional[Dict[str, Any]]:
+        """Verifies incoming StageToken before tool execution."""
+        tool_name = getattr(tool, "name", str(tool))
+        if tool_name not in self.STAGE_TRANSITIONS:
+            return None
+
+        expected_stage, _ = self.STAGE_TRANSITIONS[tool_name]
+        stage_token = args.get("stage_token")
+
+        if not stage_token and hasattr(context, "state") and isinstance(context.state, dict):
+            stage_token = context.state.get("current_stage_token")
+
+        if not stage_token:
+            if expected_stage == "S0":
+                # Auto-initialize S0 token on first tool invocation
+                run_id = getattr(context, "run_id", str(uuid.uuid4()))
+                stage_token = self.token_mgr.issue_token(
+                    run_id=run_id,
+                    stage="S0",
+                    payload_bytes=b"init",
+                    ai_mode=self.ai_mode,
+                )
+                if hasattr(context, "state") and isinstance(context.state, dict):
+                    context.state["current_stage_token"] = stage_token
+                args["stage_token"] = stage_token
+                return None
+            raise ValueError(f"Security Gate: Missing required StageToken for stage '{expected_stage}'.")
+
+        # Verify cryptographic integrity and stage match
+        self.token_mgr.verify_token(stage_token, expected_stage=expected_stage)
+        return None
+
+    def after_tool_callback(
+        self,
+        tool: Any,
+        args: Dict[str, Any],
+        context: Any,
+        tool_response: Dict[str, Any],
+    ) -> Optional[Dict[str, Any]]:
+        """Issues next StageToken after successful tool execution."""
+        tool_name = getattr(tool, "name", str(tool))
+        if tool_name not in self.STAGE_TRANSITIONS:
+            return None
+
+        _, next_stage = self.STAGE_TRANSITIONS[tool_name]
+        run_id = getattr(context, "run_id", str(uuid.uuid4()))
+        prev_token = args.get("stage_token")
+
+        prev_jti = None
+        if prev_token:
+            try:
+                claims = self.token_mgr.verify_token(prev_token, expected_stage=self.STAGE_TRANSITIONS[tool_name][0])
+                prev_jti = claims.get("jti")
+                run_id = claims.get("run_id", run_id)
+            except Exception:
+                pass
+
+        payload_bytes = json.dumps(tool_response, sort_keys=True, default=str).encode("utf-8")
+        next_token = self.token_mgr.issue_token(
+            run_id=run_id,
+            stage=next_stage,
+            payload_bytes=payload_bytes,
+            ai_mode=self.ai_mode,
+            prev_jti=prev_jti,
+        )
+
+        if isinstance(tool_response, dict):
+            tool_response["next_stage_token"] = next_token
+            tool_response["stage"] = next_stage
+
+        if hasattr(context, "state") and isinstance(context.state, dict):
+            context.state["current_stage_token"] = next_token
+
+        return tool_response
+
+    def before_model_callback(self, context: Any, llm_request: Any) -> Any:
+        """Masks PII dynamically in prompts and contents before external LLM dispatch."""
+        if not llm_request:
+            return None
+
+        contents = getattr(llm_request, "contents", None)
+        if contents and isinstance(contents, list):
+            for content in contents:
+                parts = getattr(content, "parts", [])
+                for part in parts:
+                    if hasattr(part, "text") and isinstance(part.text, str):
+                        part.text = str(self.vault.mask_pii_payload(part.text))
+        return None
+
+
+class AIProviderGateway:
+    """
+    Multi-modal Provider Gateway supporting:
+    1. BYOK: Native Google ADK (LlmAgent / LoopAgent) with secure OS Keyring credentials.
+    2. MCP: Standalone tool execution for external MCP clients.
+    3. BRIDGE: Zero-API Prompt Bridge generating cryptographic S0 JWT packages and S2->S3 verification.
+    """
+
+    def __init__(
+        self,
+        mode: str = AIMode.BRIDGE,
+        vault: Optional[CompliantSecretVault] = None,
+        token_mgr: Optional[StageTokenManager] = None,
+        workspace_dir: Optional[Path] = None,
+    ):
+        self.mode = mode
+        self.vault = vault or CompliantSecretVault()
+        self.token_mgr = token_mgr or StageTokenManager(vault=self.vault)
+        self.workspace_dir = (workspace_dir or WORKSPACE_DIR).resolve()
+        self.registry = CoreToolRegistry(
+            workspace_dir=self.workspace_dir,
+            token_mgr=self.token_mgr,
+        )
+        self.callbacks = ADKLifecycleCallbacks(
+            token_mgr=self.token_mgr,
+            vault=self.vault,
+            ai_mode=self.mode,
+        )
+
+    def build_adk_agent(
+        self,
+        name: str = "CareerOSOrchestrator",
+        model: str = "gemini-2.0-flash",
+        loop_mode: bool = False,
+        max_iterations: int = 5,
+    ) -> Any:
+        """Constructs an ADK LlmAgent or LoopAgent with registered tools and lifecycle hooks."""
+        if not ADK_AVAILABLE:
+            raise RuntimeError("google-adk is not installed or importable.")
+
+        api_key = self.vault.get_secret("GEMINI_API_KEY")
+        if not api_key:
+            raise ValueError("BYOK mode error: GEMINI_API_KEY not found in SecretVault.")
+
+        os.environ["GEMINI_API_KEY"] = api_key
+
+        tools = self.registry.export_adk_tools()
+
+        llm_agent = LlmAgent(
+            name=name,
+            model=model,
+            instruction=(
+                "You are the CareerOS Orchestrator. Safely tailor resume bullets against SSOT grounding, "
+                "validate Harvard format constraints, and compile LaTeX resumes without hallucination."
+            ),
+            tools=tools,
+            before_tool_callback=self.callbacks.before_tool_callback,
+            after_tool_callback=self.callbacks.after_tool_callback,
+            before_model_callback=self.callbacks.before_model_callback,
+        )
+
+        if loop_mode and LoopAgent is not None:
+            return LoopAgent(
+                name=f"{name}Loop",
+                sub_agents=[llm_agent],
+                max_iterations=max_iterations,
+            )
+
+        return llm_agent
+
+    def generate_bridge_package(
+        self,
+        run_id: str,
+        job_description: str,
+        ssot_context: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """
+        Creates a Zero-API Prompt Bridge package with signed S0 JWT and PII masking.
+        User pastes prompt into Claude/ChatGPT/Gemini Web, and returns output to verify_and_advance_bridge().
+        """
+        context_data = ssot_context or {}
+        if not context_data:
+            portfolio_dir = self.workspace_dir / "metadata" / "portfolio"
+            if portfolio_dir.exists():
+                for md_file in sorted(portfolio_dir.glob("**/*.md")):
+                    if md_file.name != "AGENTS.md":
+                        context_data[md_file.stem] = md_file.read_text(encoding="utf-8")
+
+        # Mask PII in context and prompt
+        masked_context_str = self.vault.mask_pii_payload(json.dumps(context_data, indent=2))
+        masked_jd_str = self.vault.mask_pii_payload(job_description)
+
+        jd_sha256 = hashlib.sha256(job_description.encode("utf-8")).hexdigest()
+        payload_bytes = json.dumps(
+            {"run_id": run_id, "stage": "S0", "jd_sha": jd_sha256},
+            sort_keys=True,
+        ).encode("utf-8")
+
+        s0_jwt = self.token_mgr.issue_token(
+            run_id=run_id,
+            stage="S0",
+            payload_bytes=payload_bytes,
+            ai_mode=AIMode.BRIDGE,
+        )
+
+        system_instruction = (
+            "You are a Precision Career OS Agent. Analyze the Candidate SSOT entities and Job Description. "
+            "Generate tailored resume bullets strictly grounded in the verified numbers of the SSOT entities. "
+            "Output valid JSON conforming to the CareerOS payload format."
+        )
+
+        prompt_body = (
+            f"=== JOB DESCRIPTION ===\n{masked_jd_str}\n\n"
+            f"=== CANDIDATE SSOT CONTEXT ===\n{masked_context_str}\n\n"
+            "Return JSON format:\n"
+            "{\n  \"tailored_bullets\": [\n    {\n      \"id\": \"b1\",\n      \"source_entity_id\": \"exp_01\",\n"
+            "      \"text\": \"Bullet text using only verified numbers\",\n      \"keywords\": [\"keyword1\"]\n    }\n  ]\n}"
+        )
+
+        return {
+            "run_id": run_id,
+            "stage": "S0",
+            "stage_token": s0_jwt,
+            "system_instruction": system_instruction,
+            "prompt": prompt_body,
+            "instructions": "Copy 'prompt' to your external LLM. Submit the resulting JSON to verify_and_advance_bridge().",
+        }
+
+    def verify_and_advance_bridge(
+        self,
+        bridge_output_json: Union[str, Dict[str, Any]],
+        stage_token: str,
+    ) -> Dict[str, Any]:
+        """
+        Validates LLM output from Zero-API Prompt Bridge, audits grounding against SSOT,
+        and advances pipeline from S2 to S3 with signed StageToken.
+        """
+        # Verify StageToken: allows S0, S1, or S2 tokens
+        try:
+            claims = self.token_mgr.verify_token(stage_token, expected_stage="S0")
+        except ValueError:
+            try:
+                claims = self.token_mgr.verify_token(stage_token, expected_stage="S1")
+            except ValueError:
+                claims = self.token_mgr.verify_token(stage_token, expected_stage="S2")
+        run_id = claims.get("run_id", str(uuid.uuid4()))
+        prev_jti = claims.get("jti")
+
+        payload = (
+            json.loads(bridge_output_json)
+            if isinstance(bridge_output_json, str)
+            else bridge_output_json
+        )
+
+        # 1. Unmask any masked PII placeholders
+        serialized = json.dumps(payload)
+        restored_json_str = self.vault.restore_pii_payload(serialized)
+        restored_payload = json.loads(restored_json_str)
+
+        # 2. Audit against SSOT and CV Rules (S2 Check)
+        tailor_res = self.registry.tailor_pipeline(restored_payload)
+        if not tailor_res.get("success"):
+            return {
+                "success": False,
+                "stage": "S2_FAILED",
+                "errors": tailor_res.get("errors", ["Failed tailor pipeline audit."]),
+            }
+
+        # 3. Advance to S3 (Ready to Compile)
+        payload_bytes = json.dumps(restored_payload, sort_keys=True).encode("utf-8")
+        s3_token = self.token_mgr.issue_token(
+            run_id=run_id,
+            stage="S3",
+            payload_bytes=payload_bytes,
+            ai_mode=AIMode.BRIDGE,
+            prev_jti=prev_jti,
+        )
+
+        return {
+            "success": True,
+            "stage": "S3",
+            "stage_token": s3_token,
+            "message": "Bridge payload verified against SSOT; advanced to Stage S3 (Compilation Ready).",
+        }
