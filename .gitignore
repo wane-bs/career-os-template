@@ -8,6 +8,7 @@ dist/
 build/
 dist/pdf/
 dist/aux/
+.backups/
 
 # Python cache & virtualenvs
 __pycache__/
@@ -27,3 +28,8 @@ venv/
 # OS files
 .DS_Store
 Thumbs.db
+
+# Package build artifacts
+*.egg-info/
+.pytest_cache/
+uv.lock

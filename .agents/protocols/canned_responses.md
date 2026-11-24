@@ -1,4 +1,4 @@
-# STANDARDIZED CANNED RESPONSE PROTOCOLS (ARCHITECTURE v2.0)
+# STANDARDIZED CANNED RESPONSE PROTOCOLS (ARCHITECTURE v2.1)
 
 > This document defines the canonical markdown templates returned to the candidate upon completing an update interaction.
 > Every response must adhere strictly to these formats, ensuring verifiable metrics, file links, and clear next steps.
@@ -107,7 +107,7 @@ $$\text{Data Ingestion (APIs)} \longrightarrow \text{Processing and Normalizatio
 - ✅ **SSOT Sentinel**: 0 xung đột dữ liệu, 0 vi phạm email cấm trên toàn bộ 26+ tệp dự án.
 - ✅ **LaTeX Heading**: Sẵn sàng đồng bộ sang khối tiêu đề của `cv/Harvard_Master_Resume.template.tex`.
 
-👉 **Khuyến Nghị Bước Kế Tiếp**: Chạy `python3 scripts/compile_cv.py Harvard_Master_Resume.tex` để cập nhật tiêu đề CV.
+👉 **Khuyến Nghị Bước Kế Tiếp**: Chạy `python3 scripts/compile_cv.py Harvard_Master_Resume.template.tex` (hoặc `Harvard_Master_Resume.tex` sau khi bootstrap) để cập nhật tiêu đề CV.
 ```
 
 ---
@@ -138,4 +138,46 @@ $$\text{Data Ingestion (APIs)} \longrightarrow \text{Processing and Normalizatio
 - **Lệnh gắn nhãn khuyến nghị**: `git tag applied/{company}-{role}-{date}`
 
 👉 **Khuyến Nghị Bước Kế Tiếp**: Lưu kế hoạch hành động vào `metadata/career_roadmap/gap_analysis_and_action_plan.md`.
+```
+
+---
+
+## 6. Mẫu 6: `CANNED_STAGE_TOKEN_VERIFICATION` (Xác Minh Trạng Thái Mật Mã StageToken)
+
+```markdown
+### 🔐 XÁC NHẬN KIỂM ĐỊNH MẬT MÃ STAGETOKEN (RFC 7519 JWT)
+
+- **Mã Token Định Danh (Token JTI)**: `{jti}`
+- **Định Danh Tiến Trình (Run ID)**: `{run_id}`
+- **Giai Đoạn Xác Thực (Stage Claim)**: `{stage}` (Giai đoạn hợp lệ)
+- **Phương Thức AI (AI Mode)**: `{ai_mode}` (`BYOK` | `MCP` | `BRIDGE`)
+- **Liên Kết Chuỗi Xích (Previous Token JTI)**: `{prev_jti}`
+
+#### 🛡️ Kết Quả Kiểm Tra Rào Chắn Mật Mã:
+- ✅ **Chữ Ký Mật Mã (Signature)**: Thuật toán `HS256` khớp khóa `STAGE_SIGNING_KEY` trong Secret Vault.
+- ✅ **Tính Toàn Vẹn Dữ Liệu (Payload SHA-256)**: Digest `{payload_sha256}` khớp 100% nội dung tải nạp.
+- ✅ **Thời Hạn Hiệu Lực (TTL Expiration)**: Còn hiệu lực (`exp: {exp}` > hiện tại, thời lượng 1800s).
+- ✅ **Chuỗi Xích Trạng Thái (Stage Hash Chain)**: Đảm bảo tính liên tục của chuỗi tiến trình.
+
+👉 **Khuyến Nghị Bước Kế Tiếp**: Chuyển tiếp payload sang giai đoạn kế tiếp `{next_stage}` với mã token `{jti}` làm `prev_jti`.
+```
+
+---
+
+## 7. Mẫu 7: `CANNED_FASTMCP_CONFIRMATION` (Xác Nhận Thực Thi Công Cụ FastMCP)
+
+```markdown
+### ⚡ XÁC NHẬN THỰC THI CÔNG CỤ FASTMCP: [{MCP_TOOL_NAME}]
+
+- **Công Cụ Đã Gọi (MCP Tool Invoked)**: `{mcp_tool_name}` (`get_ssot_context` | `submit_tailored_payload` | `run_sentinel_audit` | `compile_cv_pdf`)
+- **Mã Token Đầu Vào (Input Token)**: `{input_stage_token}` (Giai đoạn `{input_stage}`)
+- **Mã Token Đầu Ra (Output Token)**: `{output_stage_token}` (Giai đoạn `{output_stage}`)
+- **Kênh Truyền Thông (Transport)**: `stdio` (Zero Stdout Pollution, logging redirected to `career_os.log`)
+
+#### 📦 Kết Quả Thực Thi & Tạo Artifact:
+- **Trạng Thái Kiểm Định**: `{execution_status}` (Exit code 0)
+- **Tệp Artifact Đã Tạo**: `{artifact_path}` (Ví dụ: `dist/aux/{output_name}.tex` hoặc `dist/pdf/{output_name}.pdf`)
+- **Rào Chắn An Ninh**: Đã xác nhận `_verify_path_within_root` (Ngăn chặn 100% path-traversal).
+
+👉 **Khuyến Nghị Bước Kế Tiếp**: Gửi phản hồi JSON-RPC tới desktop client `{desktop_client}` (Claude Desktop / Cursor) và tiếp tục chu trình tiếp theo.
 ```

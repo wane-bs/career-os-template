@@ -44,6 +44,28 @@ class AIMode:
     BRIDGE = "BRIDGE"
 
 
+class ADKWorkflowAdapter:
+    """
+    Adapter decoupling CareerOS Agent loops from upstream Google ADK breaking changes.
+    Gracefully filters LoopAgent deprecation warnings while preserving deterministic loop semantics.
+    """
+
+    @classmethod
+    def wrap_loop_agent(cls, name: str, sub_agents: List[Any], max_iterations: int = 5) -> Any:
+        """Wraps sub_agents in LoopAgent while suppressing upstream transitional deprecation warnings."""
+        if LoopAgent is None:
+            return sub_agents[0] if sub_agents else None
+
+        import warnings
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", category=DeprecationWarning, message=".*LoopAgent is deprecated.*")
+            return LoopAgent(
+                name=name,
+                sub_agents=sub_agents,
+                max_iterations=max_iterations,
+            )
+
+
 class CoreToolRegistry:
     """Provides pure callable functions wrapped as Google ADK tools."""
 
@@ -319,21 +341,33 @@ class AIProviderGateway:
 
         tools = self.registry.export_adk_tools()
 
+        # Dynamically inject registered skills into instruction
+        skills_context = ""
+        try:
+            from .skill_manager import SkillManager
+            skills_context = SkillManager(self.workspace_dir).export_skills_prompt_context()
+        except Exception:
+            pass
+
+        instruction_parts = [
+            "You are the CareerOS Orchestrator. Safely tailor resume bullets against SSOT grounding, ",
+            "validate Harvard format constraints, and compile LaTeX resumes without hallucination.\n",
+        ]
+        if skills_context:
+            instruction_parts.append(f"\n{skills_context}\n")
+
         llm_agent = LlmAgent(
             name=name,
             model=model,
-            instruction=(
-                "You are the CareerOS Orchestrator. Safely tailor resume bullets against SSOT grounding, "
-                "validate Harvard format constraints, and compile LaTeX resumes without hallucination."
-            ),
+            instruction="".join(instruction_parts),
             tools=tools,
             before_tool_callback=self.callbacks.before_tool_callback,
             after_tool_callback=self.callbacks.after_tool_callback,
             before_model_callback=self.callbacks.before_model_callback,
         )
 
-        if loop_mode and LoopAgent is not None:
-            return LoopAgent(
+        if loop_mode:
+            return ADKWorkflowAdapter.wrap_loop_agent(
                 name=f"{name}Loop",
                 sub_agents=[llm_agent],
                 max_iterations=max_iterations,

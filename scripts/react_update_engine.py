@@ -25,6 +25,14 @@ from core.config import TemplateConfig
 from core.guardrails import DeterministicGuardrailEvaluator
 from core.sentinels import SSOTSentinel
 
+try:
+    from core.backup_manager import WorkspaceBackupManager
+except ImportError:
+    try:
+        from scripts.core.backup_manager import WorkspaceBackupManager
+    except ImportError:
+        WorkspaceBackupManager = None  # type: ignore
+
 # Standardized Intent Keys
 INTENT_EXP = "INTENT_UPDATE_EXPERIENCE"
 INTENT_PROJ = "INTENT_UPDATE_PROJECT"
@@ -206,6 +214,12 @@ class ReActUpdateEngine:
         scaffolder = MetadataScaffolder(root)
         created_file = None
         if not dry_run:
+            if WorkspaceBackupManager is not None:
+                try:
+                    backup_mgr = WorkspaceBackupManager(root)
+                    backup_mgr.create_snapshot(reason="react_update")
+                except Exception:
+                    pass
             created_file = scaffolder.scaffold_entry(intent, user_prompt, metrics)
 
         action_log = (

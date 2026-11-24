@@ -1,12 +1,13 @@
 <div align="center">
 
 # 🚀 CareerOS: Personal Career Operating System
-### *Harvard Single-Page CV Engine & DSPy Program-Centric Career Ingestion Framework*
+### *Harvard Single-Page CV Engine & Multi-Mode Career Infrastructure (v2.1)*
 
 [![Python Version](https://img.shields.io/badge/python-3.10%2B-blue.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![TeX Live](https://img.shields.io/badge/TeX_Live-2024-green.svg?logo=latex&logoColor=white)](https://www.tug.org/texlive/)
 [![Build & Sentinels](https://img.shields.io/badge/sentinels-passing-brightgreen.svg?logo=github-actions&logoColor=white)](.github/workflows/ci.yml)
-[![Architecture](https://img.shields.io/badge/architecture-DSPy_v2.0-orange.svg)](https://github.com/stanfordnlp/dspy)
+[![Architecture](https://img.shields.io/badge/architecture-v2.1--Multi--Mode-orange.svg)](docs/README.md)
+[![Tests](https://img.shields.io/badge/tests-59%20passed-brightgreen.svg)](tests/)
 [![Integrity](https://img.shields.io/badge/SSOT-Zero--Hallucination-purple.svg)](metadata/core/GROUND_TRUTH.template.md)
 [![Page Strictness](https://img.shields.io/badge/Harvard_Layout-Strictly_1--Page-red.svg)](cv/Harvard_Master_Resume.template.tex)
 [![License](https://img.shields.io/badge/license-MIT-informational.svg)](LICENSE)
@@ -37,38 +38,76 @@ $$\text{SSOT Storage (YAML/MD)} \xrightarrow{\text{Declarative Signatures}} \tex
 
 ---
 
-## 🏛️ System Architecture
+## 🏛️ System Architecture (v2.1 5-Tier Architecture)
 
 ```mermaid
 flowchart TD
-    subgraph Tier1["Tầng 1: SSOT Data Layer (YAML Frontmatter)"]
-        GT["GROUND_TRUTH.template.md<br/><i>Canonical Constants</i>"]
-        PROF["profile.template.md<br/><i>GPA, Degree, Email</i>"]
-        PORT["metadata/portfolio/<br/><i>STAR Experiences and Projects</i>"]
+    subgraph Tier0["Tầng 0: Multi-Entrypoint Launcher (launcher.py)"]
+        CLI_IN["./CareerOS or python launcher.py"] --> DISPATCHER{"LauncherModeDispatcher"}
+        DISPATCHER -->|"Default (No args)"| UI_MODE["1. Streamlit UI (Port 8501 Auto-Detect)"]
+        DISPATCHER -->|"--mcp"| MCP_MODE["2. FastMCP Server (stdio, Zero-Stdout Log)"]
+        DISPATCHER -->|"--cli &lt;script&gt;"| CLI_MODE["3. In-Process CLI Runner (SafeProcessAdapter)"]
+        DISPATCHER -->|"--smoke-test"| SMOKE_MODE["4. SmokeTestSentinel (Isolated TempDir)"]
     end
 
-    subgraph Tier2["Tầng 2: DSPy ReAct Engine and Reasoning"]
-        USER["User Update / JD Matrix"] --> REACT["ReAct Engine (scripts/react_update_engine.py)<br/>Thought &rarr; Action &rarr; Observation"]
+    subgraph Tier1["Tầng 1: SSOT Data Layer (YAML Frontmatter & Markdown)"]
+        GT["GROUND_TRUTH.template.md<br/><i>Canonical Identity Anchor</i>"]
+        PROF["profile.template.md<br/><i>Verified GPA, Contact, Education</i>"]
+        PORT["metadata/portfolio/<br/><i>STAR Experiences, Projects, Credentials</i>"]
+        ROADMAP["metadata/career_roadmap/<br/><i>5-Stage Blueprint & LIA Matrices</i>"]
+        APPS["metadata/applications/<br/><i>active/ dossiers & context.md</i>"]
+    end
+
+    subgraph Tier2["Tầng 2: Agent Orchestration, AI Gateways & Secret Vault"]
+        VAULT["CompliantSecretVault (scripts/core/secret_vault.py)<br/>• OS Keyring Backend (career-os-vault)<br/>• Headless RAM Fallback (_ephemeral_store)<br/>• Right to Erasure (wipe_all_secrets)<br/>• Reversible PII Masking/Restoration"]
+        
+        GATEWAY["AIProviderGateway (scripts/core/adk_orchestrator.py)"]
+        
+        GATEWAY --> MODE_BYOK["1. Direct API (BYOK)<br/>Google ADK LlmAgent & Lifecycle Callbacks"]
+        GATEWAY --> MODE_MCP["2. Local FastMCP Server (scripts/core/mcp_server.py)<br/>4 Tools: get_ssot_context, submit_tailored_payload,<br/>run_sentinel_audit, compile_cv_pdf"]
+        GATEWAY --> MODE_BRIDGE["3. Zero-API Prompt Bridge<br/>S0 Signed JWT + PII-Masked Clipboard Prompt"]
+        
+        REACT["ReAct Engine (scripts/react_update_engine.py)<br/>Thought &rarr; Action &rarr; Observation"]
+        VAULT <--> GATEWAY
         PORT -.-> REACT
         GT -.-> REACT
         PROF -.-> REACT
-        REACT --> PAYLOAD["tailored_payload.json<br/><i>Zero Direct LaTeX Edit</i>"]
     end
 
-    subgraph Tier3["Tầng 3: Deterministic Sentinels and Assertions"]
-        SSOT_AUDIT["validate_ssot.py<br/><i>394+ Assertions Verified</i>"]
-        RULE_AUDIT["validate_cv_rules.py<br/><i>YAML Schema and Links</i>"]
-        ATS_AUDIT["Poppler pdftotext<br/><i>ATS Keyword Match (100%)</i>"]
+    subgraph Tier3["Tầng 3: Cryptographic State Engine (RFC 7519 JWT)"]
+        TOKEN_MGR["StageTokenManager (scripts/core/stage_token.py)<br/>HS256 JWT Signed via STAGE_SIGNING_KEY"]
+        S0["Stage S0: SSOT Grounding"] -->|prev_jti chain| S1["Stage S1: Tailoring Ingestion"]
+        S1 -->|prev_jti chain| S2["Stage S2: Sentinel Verification"]
+        S2 -->|prev_jti chain| S3["Stage S3: LaTeX Compilation"]
+        S3 -->|prev_jti chain| S4["Stage S4: Complete Delivery"]
+        TOKEN_MGR -.-> S0
     end
 
-    subgraph Tier4["Tầng 4: Presentation and LaTeX Compiler"]
-        ADAPTER["LaTeXSafeAdapter<br/><i>Auto-Escape LaTeX Special Characters</i>"]
-        TEX["cv/Harvard_Master_Resume.template.tex<br/><i>Block Markers Layout</i>"]
-        COMPILER["scripts/compile_cv.py<br/><i>Multi-pass pdflatex + pdfinfo</i>"]
-        PDF["dist/pdf/*.pdf<br/><i>Harvard 1-Page Certified</i>"]
+    subgraph Tier4["Tầng 4: Deterministic Sentinels & Test Suite (59 Tests)"]
+        SSOT_AUDIT["validate_ssot.py<br/><i>363+ Assertions & Nums(y) &sube; Nums(SSOT)</i>"]
+        RULE_AUDIT["validate_cv_rules.py<br/><i>YAML Schemas & Repo URL Verification</i>"]
+        ATS_AUDIT["Poppler pdftotext<br/><i>ATS Lexical Overlap Matcher</i>"]
+        TEST_SUITE["59 Unit Tests (tests/)<br/><i>Dynamics, Core, Integration, UI Smoke, AppTest, Zero-Leakage</i>"]
     end
 
-    PAYLOAD --> ADAPTER
+    subgraph Tier5["Tầng 5: Presentation, UI Tabs & Multi-Platform Packaging"]
+        UI_APP["Streamlit UI (ui_app.py)<br/>• Tab 1: SSOT Manager (tab_ssot.py)<br/>• Tab 2: Auto CV Compiler (tab_cv_compiler.py)<br/>• Tab 3: Interview Prep (tab_interview.py)"]
+        
+        ADAPTER["LaTeXSafeAdapter (scripts/core/latex_adapter.py)<br/><i>Auto-Escape LaTeX Special Characters</i>"]
+        TEX["cv/Harvard_Master_Resume.template.tex<br/><i>Block Markers Harvard Layout</i>"]
+        COMPILER["scripts/compile_cv.py<br/><i>Multi-pass pdflatex + pdfinfo (1 Page Strict)</i>"]
+        PDF["dist/pdf/*.pdf<br/><i>Certified Harvard 1-Page Resume</i>"]
+        
+        PACKAGING["Standalone Packaging (packaging/)<br/>• PyInstaller --onedir (career_os.spec)<br/>• Inno Setup Windows Installer (windows_installer.iss)<br/>• CI/CD Cross-Platform Releases (.github/workflows/release.yml)"]
+    end
+
+    UI_MODE --> UI_APP
+    MCP_MODE --> MODE_MCP
+    CLI_MODE --> GATEWAY
+    
+    GATEWAY <==> TOKEN_MGR
+    TOKEN_MGR <==> Tier4
+    Tier4 --> ADAPTER
     ADAPTER --> TEX
     TEX --> COMPILER
     COMPILER --> PDF
@@ -142,8 +181,9 @@ python3 scripts/validate_ssot.py
 # 2. Kiểm định liên kết dự án và đo độ phủ từ khóa ATS
 python3 scripts/validate_cv_rules.py
 
-# 3. Biên dịch CV Harvard nghiêm ngặt 1 trang
-python3 scripts/compile_cv.py Harvard_Master_Resume.tex
+# 3. Biên dịch CV Harvard nghiêm ngặt 1 trang (bản mẫu template hoặc sau bootstrap)
+python3 scripts/compile_cv.py Harvard_Master_Resume.template.tex
+# (Hoặc sau khi bootstrap: python3 scripts/compile_cv.py Harvard_Master_Resume.tex)
 ```
 
 ### 4. Tùy Biến CV Cho Từng Vị Trí Tuyển Dụng (One-Pass Payload Compilation)
@@ -231,7 +271,32 @@ CareerOS v2.1 hỗ trợ đóng gói ứng dụng độc lập không cần cài
 | **macOS** | `CareerOS-macOS.zip` | Giải nén và thực thi trực tiếp `./CareerOS/CareerOS` |
 | **Mọi nền tảng** | `SHA256SUMS.txt` | Bảng mã băm đối soát tính toàn vẹn gói phát hành |
 
-### 2. Multi-Entrypoint Launcher (`launcher.py` / `CareerOS`)
+### 2. Xử Lý Cảnh Báo Bảo Mật Hệ Điều Hành (Unsigned Binary)
+
+Do CareerOS là dự án mã nguồn mở và các tệp thực thi độc lập chưa đăng ký chứng chỉ số thương mại (Code Signing Certificate), hệ điều hành có thể hiển thị cảnh báo bảo vệ người dùng khi mở ứng dụng lần đầu. Bạn hoàn toàn an tâm thực hiện theo hướng dẫn sau:
+
+- **Windows (Microsoft Defender SmartScreen):** Khi xuất hiện hộp thoại *"Windows protected your PC"*, nhấn **More info (Thông tin thêm)** $\rightarrow$ bấm **Run anyway (Vẫn chạy)**.
+- **macOS (Apple Gatekeeper):** Nếu bị chặn do ứng dụng từ nhà phát triển chưa định danh (Unidentified Developer), mở **System Settings $\rightarrow$ Privacy & Security $\rightarrow$ Open Anyway**, hoặc mở Terminal và chạy lệnh:
+  ```bash
+  xattr -cr /path/to/CareerOS
+  ```
+- **Linux:** Cấp quyền thực thi trước khi khởi chạy:
+  ```bash
+  chmod +x CareerOS
+  ```
+- **Kiểm chứng toàn vẹn bằng `SHA256SUMS.txt`:** Để xác minh gói tải về nguyên vẹn 100% từ quy trình GitHub Actions và không bị chỉnh sửa:
+  ```bash
+  # Linux
+  sha256sum -c SHA256SUMS.txt
+
+  # macOS
+  shasum -a 256 -c SHA256SUMS.txt
+
+  # Windows (PowerShell)
+  Get-FileHash CareerOS-Setup.exe -Algorithm SHA256
+  ```
+
+### 3. Multi-Entrypoint Launcher (`launcher.py` / `CareerOS`)
 Cùng một tệp thực thi duy nhất hỗ trợ 4 chế độ vận hành:
 ```bash
 # 1. Chế độ Mặc định: Giao diện Web Streamlit End-User
@@ -249,18 +314,18 @@ Cùng một tệp thực thi duy nhất hỗ trợ 4 chế độ vận hành:
 ./CareerOS --smoke-test
 ```
 
-### 3. Cấu Trúc Không Gian Dữ Liệu Cá Nhân (`CareerOS_Workspace`)
+### 4. Cấu Trúc Không Gian Dữ Liệu Cá Nhân (`CareerOS_Workspace`)
 Để bảo vệ toàn vẹn dữ liệu cá nhân của người dùng, ứng dụng cô lập hoàn toàn giữa mã thực thi và dữ liệu người dùng:
 - **Đường dẫn mặc định**: `~/CareerOS_Workspace` (Linux/macOS) hoặc `%USERPROFILE%\CareerOS_Workspace` (Windows).
 - **Đường dẫn tùy biến**: Chỉ định qua biến môi trường `CAREER_OS_HOME`.
 - **An toàn khi nâng cấp & gỡ cài đặt**: Khi cài đặt bản mới hoặc gỡ cài đặt app qua Control Panel, thư mục `CareerOS_Workspace` chứa toàn bộ hồ sơ SSOT (`metadata/`) và CV cá nhân **tuyệt đối không bị xóa**.
 
-### 4. Cấu Hình 3 AI Mode Trong Ứng Dụng
+### 5. Cấu Hình 3 AI Mode Trong Ứng Dụng
 1. **Zero-API Prompt Bridge (Stage Token)**: Hoàn toàn miễn phí, không cần API key. Ứng dụng phát hành mã Stage JWT (S0) kèm prompt có cấu trúc để dán vào bất kỳ Web AI nào (ChatGPT, Claude, Gemini, DeepSeek). Dán JSON trả về để xác thực và chuyển tiếp sang S3.
 2. **Direct Gemini / OpenAI API (BYOK)**: Sử dụng API key cá nhân, lưu trữ an toàn trong OS Credential Manager (keyring) với RAM fallback. Tuyệt đối không ghi key ra file hay `.env`.
 3. **Local FastMCP Server**: Kết nối 1-click với Claude Desktop hoặc Cursor qua giao thức FastMCP `stdio`.
 
-### 5. Kết Nối MCP Server 1-Click (Claude Desktop / Cursor)
+### 6. Kết Nối MCP Server 1-Click (Claude Desktop / Cursor)
 Thêm cấu hình sau vào `claude_desktop_config.json`:
 ```json
 {
@@ -288,64 +353,136 @@ Thêm cấu hình sau vào `claude_desktop_config.json`:
 
 ```
 career-os/
-├── README.md                          # Trưng bày kiến trúc & hướng dẫn GitHub
-├── PUBLISH_GUIDE.md                   # Hướng dẫn fork, phát hành & end-user guide
+├── .agentignore                       # Context Boundary Rules for AI Agents
+├── .env.example                       # Biến môi trường mẫu cho MCP/API keys
+├── .gitignore                         # Danh mục loại trừ git (venv, cache, secrets, dist aux)
+├── .pre-commit-config.yaml            # Pre-commit hook ngăn ngừa commit lỗi
+├── launcher.py                        # Bộ khởi chạy đa chế độ hợp nhất (UI, MCP, CLI, Smoke)
+├── PROJECT.md                         # Đặc tả kiến trúc dự án & phạm vi phát hành v2.1
+├── PUBLISH_GUIDE.md                   # Hướng dẫn fork, phát hành & end-user setup guide
+├── README.md                          # Trưng bày kiến trúc & tài liệu tổng quan
+├── requirements.txt                   # Danh mục thư viện phụ thuộc (Streamlit, FastMCP, ADK, Keyring)
 ├── RULE.template.md                   # Quy chuẩn kiến trúc & rào chắn SSOT
 ├── template.config.json               # Cấu hình tham số động & rào chắn bảo mật
-├── launcher.py                        # Bộ khởi chạy đa chế độ hợp nhất (UI, MCP, CLI, Smoke)
 ├── ui_app.py                          # Giao diện Streamlit trung tâm (Daily Driver)
-├── requirements.txt                   # Danh mục thư viện phụ thuộc (Streamlit, FastMCP, ADK)
-├── .env.example                       # Biến môi trường mẫu cho MCP/API keys
-├── .pre-commit-config.yaml            # Pre-commit hook ngăn ngừa commit lỗi
-├── .github/workflows/
-│   ├── ci.yml                         # GitHub Actions CI kiểm thử tự động
-│   └── release.yml                    # Cross-Platform Release Pipeline (Win/Linux/macOS)
-├── packaging/                         # Hệ thống đóng gói ứng dụng độc lập
-│   ├── career_os.spec                 # Cấu hình PyInstaller (--onedir standalone)
-│   ├── build_local.py                 # Script build & audit bảo mật cục bộ
-│   └── windows_installer.iss          # Inno Setup script cho Windows Installer
 ├── .agents/                           # Giao thức dành cho AI Agent
-│   ├── hooks/applications_filter.json # Bộ lọc O(1) bỏ qua hồ sơ không active
+│   ├── hooks/
+│   │   └── applications_filter.json   # Bộ lọc O(1) bỏ qua hồ sơ không active
 │   ├── protocols/                     # Thư viện giao thức chuẩn hóa
-│   │   ├── canned_responses.md        # 5 Mẫu trả lời tự động chuẩn hóa
 │   │   ├── canned_responses.json      # Schema nạp động cho script Python
-│   │   └── tool_routing_matrix.md     # Ma trận điều phối kỹ năng & MCP
+│   │   ├── canned_responses.md        # 5 Mẫu trả lời tự động chuẩn hóa & FastMCP confirmations
+│   │   └── tool_routing_matrix.md     # Ma trận điều phối kỹ năng, FastMCP & 3 AI Modes
 │   └── workflows/
 │       ├── career_tracking_workflow.md        # Lộ trình LIA & Git Tagging
-│       ├── cv_tailor_workflow.md              # Quy trình tùy biến CV qua payload
+│       ├── cv_tailor_workflow.md              # Quy trình tùy biến CV qua payload & Stage Tokens
 │       └── information_update_react_workflow.md # Chu trình ReAct DSPy 4 bước
-├── metadata/                          # Tầng Lưu Trữ SSOT
-│   ├── core/                          # Tầng 1: Ground Truth, Profile, Skills
-│   ├── career_roadmap/                # Tầng 1.5: 5-Stage Blueprint & OKRs
-│   ├── portfolio/                     # Tầng 2: STAR Experiences, Projects, Credentials
-│   └── applications/                  # Tầng 3: active/ và archived/
+├── .github/workflows/
+│   ├── ci.yml                         # GitHub Actions CI kiểm thử tự động (59 tests)
+│   └── release.yml                    # Cross-Platform Release Pipeline (Win/Linux/macOS)
 ├── cv/                                # Tầng Xuất Bản LaTeX
+│   ├── AGENTS.md                      # Rào chắn cấm AI sửa trực tiếp .tex
 │   ├── Harvard_Master_Resume.template.tex # Harvard 1-page template kèm Block Markers
-│   └── AGENTS.md                      # Rào chắn cấm AI sửa trực tiếp .tex
+│   └── Harvard_Master_Resume.tex      # Master Harvard resume (khởi tạo sau khi chạy bootstrap.py)
+├── dist/                              # Isolated Build & Artifact Outputs
+│   ├── aux/                           # Isolated LaTeX intermediate auxiliary files
+│   └── pdf/                           # Certified Harvard 1-page compiled PDF resumes
 ├── docs/                              # Trung Tâm Tài Liệu
-│   ├── README.md                      # Sổ tay kiến trúc & luồng vận hành
-│   ├── SYSTEM_GUIDE.md                # Cẩm nang xử lý tràn trang & mã lỗi
-│   └── RELEASE_NOTES_v2.0.md          # Bản ghi chú phát hành phiên bản 2.0
-├── tests/                             # Bộ Kiểm Thử An Toàn & Không Rò Rỉ
-│   ├── test_core_architecture.py      # Kiểm thử kiến trúc Stage JWT, Vault & MCP
-│   ├── test_security_leakage.py       # Kiểm toán không rò rỉ PII/Secret/Local path
-│   ├── test_bootstrap_dynamics.py     # Kiểm thử thay thế tham số & escaping
-│   ├── test_integration_pipeline.py   # Kiểm thử tích hợp chu trình hoàn chỉnh
-│   └── test_ui_smoke.py               # Kiểm thử khói & cô lập key giao diện Streamlit
-└── scripts/                           # Bộ Công Cụ Tất Định (Zero-Dependency)
-    ├── bootstrap.py                   # One-Click repository initializer
-    ├── react_update_engine.py         # DSPy ReAct interaction engine
-    ├── one_click_tailor.py            # Quy trình trích xuất JD & biên dịch tự động
-    ├── tailor_pipeline.py             # LaTeXSafeAdapter & Guardrail Evaluator
-    ├── compile_cv.py                  # Compiler với Page Count Sentinel
-    ├── validate_ssot.py               # SSOT & Numerical Veracity Auditor
-    ├── validate_cv_rules.py           # Resume Rules & ATS Keyword Matcher
-    ├── core/                          # Thư viện OOP trung tâm (Config, Guardrails, Sentinels)
-    └── ui/                            # Gói giao diện người dùng Streamlit (Architecture v2.0)
-        ├── shared.py                  # Scaffolding dùng chung, chống path-traversal, telemetry
-        ├── tab_ssot.py                # Không gian quản trị & biên tập SSOT
-        ├── tab_cv_compiler.py         # Không gian biên dịch CV 3 bước tự động
-        └── tab_interview.py           # Không gian chuẩn bị & luyện tập phỏng vấn
+│   ├── README.md                      # Sổ tay kiến trúc & luồng vận hành (v2.1)
+│   ├── RELEASE_NOTES_v2.0.md          # Bản ghi chú phát hành phiên bản 2.0 (Historical)
+│   ├── RELEASE_NOTES_v2.1.md          # Bản ghi chú phát hành phiên bản 2.1 (Multi-Mode & Packaging)
+│   └── SYSTEM_GUIDE.md                # Cẩm nang xử lý tràn trang, mã lỗi & operational guides
+├── metadata/                          # Tầng Lưu Trữ SSOT
+│   ├── applications/                  # Tầng 3: Hồ sơ ứng tuyển theo nhà tuyển dụng
+│   │   ├── active/                    # Đợt ứng tuyển đang xử lý
+│   │   │   └── sample_role/           # Sample role (context.template.md, tailored_payload.json; jd.md tạo khi ứng tuyển)
+│   │   ├── archived/                  # Kho lưu trữ hồ sơ đã đóng (cold storage)
+│   │   │   └── README.md
+│   │   ├── AGENTS.md                  # Quy tắc tác nhân cho applications tier
+│   │   └── README.md                  # Index trạng thái ứng tuyển
+│   ├── career_roadmap/                # Tầng 1.5: 5-Stage Blueprint & OKRs
+│   │   ├── AGENTS.md                  # Quy tắc tác nhân cho roadmap tier
+│   │   ├── five_stages_blueprint.template.md # Mốc lộ trình 5 giai đoạn sự nghiệp
+│   │   ├── gap_analysis_and_action_plan.template.md # Kế hoạch hành động & OKRs quý
+│   │   ├── README.template.md         # Tổng quan roadmap
+│   │   └── skills_development_matrix.template.md # Ma trận 5 trục năng lực LIA
+│   ├── core/                          # Tầng 1: Supreme SSOT Anchors
+│   │   ├── AGENTS.md                  # Quy tắc quyền lực tối cao của core SSOT
+│   │   ├── career_philosophy.template.md # Triết lý sự nghiệp & khung làm việc
+│   │   ├── GROUND_TRUTH.template.md   # Neo danh tính bất biến (Canonical Constants)
+│   │   ├── profile.template.md        # Thông tin liên hệ, học vị, GPA đã chứng thực
+│   │   └── skills.template.md         # Bảng phân loại kỹ năng chuẩn hóa
+│   └── portfolio/                     # Tầng 2: Empirical Proof Records
+│       ├── credentials/               # Chứng chỉ & văn bằng đã sát hạch
+│       │   └── cred_sample.template.md
+│       ├── experiences/               # Kinh nghiệm làm việc theo STAR / Harvard XYZ
+│       │   └── exp_sample.template.md
+│       ├── projects/                  # Hồ sơ dự án kỹ thuật chuyên sâu & architecture
+│       │   └── proj_sample.template.md
+│       └── AGENTS.md                  # Khế ước chữ ký khai báo (Declarative Signatures)
+├── packaging/                         # Hệ thống đóng gói ứng dụng độc lập
+│   ├── build_local.py                 # Script build cục bộ & audit bảo mật artifact
+│   ├── career_os.spec                 # Cấu hình PyInstaller (--onedir standalone)
+│   └── windows_installer.iss          # Inno Setup 6.x script cho Windows Installer
+├── scripts/                           # Bộ Công Cụ Tất Định (Zero-Dependency)
+│   ├── core/                          # Thư viện OOP trung tâm
+│   │   ├── __init__.py                # Package exports
+│   │   ├── adk_orchestrator.py        # Google ADK hybrid orchestrator & 3 AI Gateways
+│   │   ├── config.py                  # TemplateConfig, ensure_workspace & token substitution
+│   │   ├── guardrails.py              # DeterministicGuardrailEvaluator (CompleteAndGrounded)
+│   │   ├── latex_adapter.py           # LaTeXSafeAdapter (special character & URL escaping)
+│   │   ├── mcp_server.py              # FastMCP stdio server (4 cryptographic tools)
+│   │   ├── secret_vault.py            # CompliantSecretVault (OS Keyring, Right to Erasure, PII)
+│   │   ├── sentinels.py               # AbstractSentinel, SSOTSentinel, CVRulesSentinel
+│   │   └── stage_token.py             # RFC 7519 StageTokenManager (HS256 S0->S1->S2->S3)
+│   ├── ui/                            # Gói giao diện người dùng Streamlit
+│   │   ├── __init__.py                # Package exports
+│   │   ├── shared.py                  # Scaffolding dùng chung, chống path-traversal, telemetry
+│   │   ├── tab_cv_compiler.py         # Không gian biên dịch CV 3 bước tự động
+│   │   ├── tab_interview.py           # Không gian chuẩn bị & luyện tập phỏng vấn
+│   │   └── tab_ssot.py                # Không gian quản trị & biên tập SSOT
+│   ├── AGENTS.md                      # Quy tắc tác nhân cho scripts, sentinels, core & ui
+│   ├── bootstrap.py                   # One-Click repository initializer
+│   ├── compile_cv.py                  # Compiler với Page Count Sentinel
+│   ├── one_click_tailor.py            # Quy trình trích xuất JD & biên dịch tự động
+│   ├── react_update_engine.py         # DSPy ReAct interaction engine
+│   ├── tailor_pipeline.py             # LaTeXSafeAdapter & Guardrail Evaluator
+│   ├── validate_cv_rules.py           # Resume Rules & ATS Keyword Matcher
+│   └── validate_ssot.py               # SSOT & Numerical Veracity Auditor
+└── tests/                             # Bộ Kiểm Thử An Toàn & Không Rò Rỉ (59 Tests)
+    ├── __init__.py
+    ├── test_bootstrap_dynamics.py     # Thay thế tham số động & escaping tests (3 tests)
+    ├── test_core_architecture.py      # Core JWT, SecretVault, ADK & FastMCP tests (24 tests)
+    ├── test_integration_pipeline.py   # Complete cryptographic pipeline chain tests (8 tests)
+    ├── test_security_leakage.py       # Zero-leakage, PII, path, secret guardrail tests (5 tests)
+    ├── test_ui_apptest.py             # Streamlit AppTest simulation & resilience tests (7 tests)
+    └── test_ui_smoke.py               # UI import, mock lifecycle & widget key isolation (12 tests)
+```
+
+---
+
+## 🧪 Comprehensive Test Suite (59 Tests)
+
+CareerOS v2.1 tích hợp bộ kiểm thử tự động toàn diện gồm **59 tests** phân bổ trên 6 modules trong thư mục `tests/`:
+
+| Module Kiểm Thử | Số Lượng | Trọng Tâm Xác Minh |
+| :--- | :---: | :--- |
+| **`tests/test_bootstrap_dynamics.py`** | 3 tests | Thay thế token động trong template, LaTeX URL escaping (`#`, `%`), trích xuất số liệu sạch (bỏ qua năm lịch và số thứ tự danh sách). |
+| **`tests/test_core_architecture.py`** | 24 tests | RFC 7519 Stage JWT lifecycle (S0-S4), token tampering rejection, CompliantSecretVault OS Keyring & RAM fallback, Right to Erasure (`wipe_all_secrets`), reversible PII masking (`mask_pii_payload` / `restore_pii_payload`), Google ADK 3-mode orchestration, và FastMCP stdio server tools với anti-path traversal. |
+| **`tests/test_integration_pipeline.py`** | 8 tests | Chu trình pipeline mật mã hoàn chỉnh S0 $\to$ S1 $\to$ S2 $\to$ S3 $\to$ S4 liên kết qua `prev_jti`, Zero-API Prompt Bridge flow, SafeProcessAdapter frozen mode, và SafeStorageAdapter. |
+| **`tests/test_security_leakage.py`** | 5 tests | Rào chắn Zero-Leakage: kiểm tra 0 đường dẫn máy cục bộ (`/home/...`, `/media/...`, `C:\...`), 0 PII cá nhân, 0 khóa bí mật trong mã nguồn/tài liệu, tính toàn vẹn của `template.config.json` và cấu trúc OOP. |
+| **`tests/test_ui_apptest.py`** | 7 tests | Streamlit AppTest mô phỏng mounting, chuyển đổi 3 AI modes, tương tác 3 tabs, khả năng phục hồi khi thiếu API key hoặc LaTeX toolchain, và nút Right to Erasure. |
+| **`tests/test_ui_smoke.py`** | 12 tests | Kiểm thử khói UI, export module `scripts/ui/`, an toàn chống path-traversal (`safe_read_text`, `safe_write_text`), kiểm tra ngoại lệ khi thiếu Streamlit, và rào chắn cô lập prefix widget key (`ssot_`, `cv_`, `iv_`). |
+
+### Chạy Kiểm Thử Toàn Diện:
+```bash
+# Chạy toàn bộ 59 tests
+python3 -m unittest discover tests/ -v
+
+# Chạy riêng kiểm định bảo mật Zero-Leakage
+python3 -m unittest tests/test_security_leakage.py -v
+
+# Chạy Smoke Test khởi chạy độc lập
+python3 launcher.py --smoke-test
 ```
 
 ---

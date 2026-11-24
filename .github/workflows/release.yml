@@ -43,17 +43,24 @@ jobs:
         run: |
           python3 -m pip install --upgrade pip
           python3 -m pip install -r requirements.txt
+          python3 -m pip install pip-audit
 
-      - name: Run Test Suite (59+ Tests & Security Guardrails)
+      - name: Dependency Security Audit (pip-audit)
+        run: |
+          # Strict CVE audit: fail release pipeline if any vulnerability is found
+          pip-audit -r requirements.txt --strict
+
+      - name: Run Test Suite (105 Tests & Security Guardrails)
         run: |
           python3 -m unittest discover -s tests -p "test_*.py" -v
 
-      - name: Run Core Verification Sentinels
+      - name: Run Core Verification Sentinels & PDK Audit
         run: |
           python3 scripts/validate_ssot.py
           python3 scripts/validate_cv_rules.py
           python3 scripts/tailor_pipeline.py --self-test
           python3 launcher.py --smoke-test
+          python3 launcher.py --pdk info
 
   build-matrix:
     name: Build Standalone (${{ matrix.os }})

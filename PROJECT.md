@@ -1,63 +1,81 @@
-# Project: Career OS Streamlit UI (Production / Daily Driver)
+# Project: CareerOS Architecture v2.1 Documentation & System Synchronization
 
 ## Architecture
-- **Framework**: Streamlit (wide layout, responsive card design, key isolation).
-- **Package Hierarchy**:
-  - `scripts/ui/__init__.py`: Package entry and re-exports.
-  - `scripts/ui/shared.py`: Centralized dynamic root resolution (`PROJECT_ROOT`), safe subprocess execution (`run_script_safe`), anti-path-traversal file I/O (`safe_read_text`, `safe_write_text`), application directory scanning (`list_active_applications`), role slug sanitization (`sanitize_slug`), and zero-leakage environment telemetry (`get_environment_telemetry`).
+- **Unified Multi-Entrypoint Launcher (`launcher.py`, v2.1)**:
+  - Default: Streamlit UI on dynamically allocated port (`NetworkPortHelper.find_free_port(8501)`).
+  - `--mcp`: FastMCP stdio server (`create_mcp_server(workspace_dir)`) with logging isolated to `career_os.log` and stderr.
+  - `--cli <script> [args]`: In-process CLI execution via `SafeProcessAdapter(force_in_process=True)` and `runpy.run_path`, preventing fork-bombs.
+  - `--smoke-test`: Isolated runtime smoke test asserting core imports, keyring fallback, StageToken JWT issuance, and desktop MCP config generation.
+- **Standalone Packaging (`packaging/`) & CI/CD (`.github/workflows/release.yml`)**:
+  - `packaging/career_os.spec`: PyInstaller `--onedir` bundle collecting Streamlit, Google ADK, Google GenAI, FastMCP, Keyring, and application trees while strictly excluding `.env*`, tests, and build artifacts.
+  - `packaging/build_local.py`: Local build sentinel auditing `dist/CareerOS/` for `.env*` leaks, local paths, concrete phones/emails, followed by `--smoke-test`.
+  - `packaging/windows_installer.iss`: Inno Setup 6.x compiling `dist/CareerOS/` into `CareerOS-Setup.exe` with shortcuts, preserving `%USERPROFILE%\CareerOS_Workspace`.
+  - `.github/workflows/release.yml`: Cross-platform matrix (`windows-latest`, `ubuntu-latest`, `macos-latest`), SHA256 checksum consolidation into `SHA256SUMS.txt`, and automated GitHub Release publishing.
+- **Cryptographic Core Subsystem (`scripts/core/`)**:
+  - `stage_token.py`: RFC 7519 HS256 JWT manager (`StageTokenManager`) enforcing cryptographic stage transitions `S0` -> `S1` -> `S2` -> `S3` -> `S4_COMPLETE` with payload SHA-256 integrity and `prev_jti` hash chaining.
+  - `secret_vault.py`: `CompliantSecretVault` interfacing with OS Keyring (`career-os-vault`) and automatic in-memory RAM fallback, Right to Erasure (`wipe_all_secrets()`), and reversible PII masking (`mask_pii_payload` / `restore_pii_payload`).
+  - `adk_orchestrator.py`: Google ADK integration supporting 3 modes (`BYOK`, `MCP`, `BRIDGE`) with lifecycle callbacks.
+  - `mcp_server.py`: FastMCP stdio server exposing 4 cryptographic tools (`get_ssot_context`, `submit_tailored_payload`, `run_sentinel_audit`, `compile_cv_pdf`) with anti-path-traversal protection.
+- **Streamlit UI Application Layer (`ui_app.py` & `scripts/ui/`)**:
+  - `ui_app.py`: Wide-layout `CareerOSApp` with sidebar telemetry, Secret Vault settings, and 3 main tabs.
+  - `scripts/ui/shared.py`: `SafeProcessAdapter`, `SafeStorageAdapter`, `EnvironmentTelemetrySentinel`, and `render_stage_token_chain`.
   - `scripts/ui/tab_ssot.py`: SSOT Manager tab (`render_ssot_tab()`, key prefix `ssot_`).
   - `scripts/ui/tab_cv_compiler.py`: Auto CV Compiler tab (`render_cv_compiler_tab()`, key prefix `cv_`).
   - `scripts/ui/tab_interview.py`: Interview Prep tab (`render_interview_tab()`, key prefix `iv_`).
-  - `ui_app.py`: Top-level application coordinator integrating the 3 tabs and sidebar telemetry.
-- **Security & Integrity**: Zero-Leakage (no hardcoded API keys, tokens, or local path strings), Zero Logic Duplication, Defensive Programming, and strict single-file ownership per worker.
+- **Comprehensive Test Suite (59 Tests in `tests/`)**:
+  - `test_bootstrap_dynamics.py` (3 tests), `test_core_architecture.py` (24 tests), `test_integration_pipeline.py` (8 tests), `test_security_leakage.py` (5 tests), `test_ui_apptest.py` (7 tests), `test_ui_smoke.py` (12 tests).
 
 ## Feature Inventory
 | # | Feature | Description | Milestone | Source |
 |---|---------|-------------|-----------|--------|
-| 1 | Shared Scaffolding | `PROJECT_ROOT`, `run_script_safe`, `list_active_applications`, `safe_read_text`, `safe_write_text`, `sanitize_slug`, `get_environment_telemetry` | M1 | ORIGINAL_REQUEST §R1 |
-| 2 | SSOT Manager Tab | View/edit Markdown files in `metadata/core/` and `metadata/portfolio/`, execute `validate_ssot.py` with expandable log, ReAct update form | M2 | ORIGINAL_REQUEST §R2 |
-| 3 | Auto CV Compiler Tab | Select/create active application, paste JD, 3-step compilation pipeline (tailor -> validate -> compile), LaTeX check, download PDF | M3 | ORIGINAL_REQUEST §R3 |
-| 4 | Interview Prep Tab | Select application, parse context/payload safely, smart offline STAR behavioral & technical questions, optional LLM, persistent `interview_notes.md` | M4 | ORIGINAL_REQUEST §R4 |
-| 5 | Main App Integration & Docs | Wide layout `ui_app.py`, 3 tabs, sidebar telemetry, `requirements.txt` with `streamlit`, updated `README.md` | M5 | ORIGINAL_REQUEST §R5 |
-| 6 | Verification & Forensics Gate | Static analysis (`py_compile`), import smoke tests, existing sentinels regression tests, UI smoke test, auditor integrity check | M6 | ORIGINAL_REQUEST §Acceptance Criteria |
+| 1 | Launcher 4-Mode Documentation | Document UI, FastMCP stdio, In-process CLI, and Smoke Test operational modes | M1 | Survey (explorer_1, explorer_2) |
+| 2 | Packaging & Release Guide | Document PyInstaller `--onedir`, local build audit, Inno Setup, and GitHub Release CI/CD | M1 | Survey (explorer_1, explorer_2) |
+| 3 | Core Cryptographic & Vault Architecture | Document RFC 7519 Stage Tokens (S0-S4), Compliant Secret Vault (Keyring + RAM fallback + Right to Erasure + PII masking), ADK 3-mode, FastMCP 4 tools | M1 | Survey (explorer_1, explorer_2) |
+| 4 | Release Notes & System Guide Expansion | Keep `RELEASE_NOTES_v2.0.md` intact, create `RELEASE_NOTES_v2.1.md`, add Sections 6-11 to `docs/SYSTEM_GUIDE.md` | M1 | Survey (explorer_1, explorer_2) |
+| 5 | Rules & Agent Documentation Sync | Synchronize `RULE.template.md`, `scripts/AGENTS.md`, `.agents/protocols/tool_routing_matrix.md`, `.agents/protocols/canned_responses.md` | M2 | Survey (explorer_1, explorer_2) |
+| 6 | Architecture Diagrams, ASCII Tree & Zero-Leakage Audit | Synchronize 100% verified ASCII tree and Mermaid diagrams across all docs, run 59 tests and Zero-Leakage verification | M3 | Survey (explorer_1, explorer_2) |
 
 ## Milestones
 | # | Name | Scope | Dependencies | Status |
 |---|------|-------|-------------|--------|
-| M1 | Scaffolding & Shared Utilities | `scripts/ui/__init__.py`, `scripts/ui/shared.py`, patch Python 3.13 regex in `scripts/tailor_pipeline.py` | None | DONE |
-| M2 | SSOT Manager Tab | `scripts/ui/tab_ssot.py` (`render_ssot_tab`, prefix `ssot_`) | M1 | DONE |
-| M3 | Auto CV Compiler Tab | `scripts/ui/tab_cv_compiler.py` (`render_cv_compiler_tab`, prefix `cv_`) | M1 | DONE |
-| M4 | Interview Prep Tab | `scripts/ui/tab_interview.py` (`render_interview_tab`, prefix `iv_`) | M1 | DONE |
-| M5 | Main Orchestrator UI & Docs | `ui_app.py`, `requirements.txt`, `README.md` | M2, M3, M4 | DONE |
-| M6 | Testing, Verification & Forensic Audit | UI Smoke tests, static verification, sentinel regression, audit | M5 | DONE |
+| 1 | General Docs & Release Guides (R1) | `README.md`, `PUBLISH_GUIDE.md`, `docs/README.md`, `docs/SYSTEM_GUIDE.md`, `docs/RELEASE_NOTES_v2.1.md` | Survey | DONE |
+| 2 | Rules & Agent Docs (R2) | `RULE.template.md`, `scripts/AGENTS.md`, `.agents/protocols/tool_routing_matrix.md`, `.agents/protocols/canned_responses.md` | M1 | DONE |
+| 3 | Sychronization, Diagrams & Zero-Leakage Audit (R3) | ASCII trees & Mermaid diagrams across all docs, 59-test suite & `test_security_leakage.py` verification | M1, M2 | DONE |
 
-## Code Layout
-- Exclusive File Ownership:
-  - Worker 1 (Scaffolding): `scripts/ui/__init__.py`, `scripts/ui/shared.py`, `scripts/tailor_pipeline.py`
-  - Worker 2 (SSOT Tab): `scripts/ui/tab_ssot.py`
-  - Worker 3 (CV Compiler Tab): `scripts/ui/tab_cv_compiler.py`
-  - Worker 4 (Interview Tab): `scripts/ui/tab_interview.py`
-  - Worker 5 (Main App & Docs): `ui_app.py`, `requirements.txt`, `README.md`
-  - Verifiers (Reviewer, Challenger, Auditor): Read-only, run checks, stage probes in `/tmp/teamwork_probe.*`
+## Code Layout & Write Ownership
+- **Exclusive Worker Ownership (Documentation Files ONLY)**:
+  - Target files to update:
+    - Root: `README.md`, `PUBLISH_GUIDE.md`, `RULE.template.md`
+    - `docs/`: `docs/README.md`, `docs/SYSTEM_GUIDE.md`, `docs/RELEASE_NOTES_v2.1.md` (new)
+    - `scripts/`: `scripts/AGENTS.md`
+    - `.agents/`: `.agents/protocols/tool_routing_matrix.md`, `.agents/protocols/canned_responses.md`
+- **Strictly READ-ONLY (DO NOT MODIFY)**:
+  - Source code files (`launcher.py`, `ui_app.py`, `scripts/**/*.py`, `packaging/*`, `.github/workflows/*`)
+  - Test files (`tests/**/*.py`)
+  - Config & Data files (`template.config.json`, `requirements.txt`, `metadata/**/*`, `cv/**/*`)
+- **Verifiers (Reviewer, Challenger, Auditor)**:
+  - Read-only analysis. Any ad-hoc scratch probes must be staged in isolated temp directory (`mktemp -d`) and deleted before reporting.
 
 ## Interface Contracts
-### `scripts/ui/shared.py`
-- `PROJECT_ROOT: Path`
-- `run_script_safe(script_path: Path, args: list[str] | None = None, timeout: int = 120, cwd: Path | None = None) -> tuple[bool, str, str]`
-- `list_active_applications() -> list[Path]`
-- `safe_read_text(path: Path) -> str`
-- `safe_write_text(path: Path, content: str) -> bool`
-- `sanitize_slug(name: str) -> str`
-- `get_environment_telemetry() -> dict[str, Any]`
+### Launcher Interface (`launcher.py`)
+- `LauncherConfig.get_workspace_dir() -> Path` (defaults to `CAREER_OS_HOME` or `~/CareerOS_Workspace`)
+- `NetworkPortHelper.find_free_port(start_port: int = 8501) -> int`
+- `SmokeTestSentinel.execute(bundle_dir: Path, workspace_dir: Path) -> None` (emits `CAREER_OS_SMOKE_TEST_OK`)
+- `LauncherModeDispatcher.launch_ui()`, `launch_mcp()`, `launch_cli(script_name, args)`, `execute_smoke_test()`
 
-### `scripts/ui/tab_ssot.py`
-- `render_ssot_tab() -> None` (All Streamlit widget keys prefixed with `ssot_`)
+### Cryptographic Core Interface (`scripts/core/stage_token.py`)
+- `StageTokenManager.issue_token(run_id, stage, payload, ai_mode, prev_jti) -> str`
+- `StageTokenManager.verify_token(token, expected_stage, payload) -> TokenClaims`
+- Stages: `S0_INIT`, `S1_TAILOR`, `S2_AUDIT`, `S3_COMPILE`, `S4_COMPLETE`
 
-### `scripts/ui/tab_cv_compiler.py`
-- `render_cv_compiler_tab() -> None` (All Streamlit widget keys prefixed with `cv_`)
+### Compliant Secret Vault Interface (`scripts/core/secret_vault.py`)
+- `CompliantSecretVault.set_secret(key, value)`, `get_secret(key) -> str | None`, `delete_secret(key)`
+- `CompliantSecretVault.wipe_all_secrets()` (Right to Erasure across Keyring, memory, and `os.environ`)
+- `mask_pii_payload(text: str) -> MaskedText`
+- `restore_pii_payload(text: str, mapping: dict[str, str]) -> str`
 
-### `scripts/ui/tab_interview.py`
-- `render_interview_tab() -> None` (All Streamlit widget keys prefixed with `iv_`)
-
-### `ui_app.py`
-- Main entry point invoking `render_ssot_tab()`, `render_cv_compiler_tab()`, and `render_interview_tab()`.
+### Google ADK & MCP Server Interface (`scripts/core/adk_orchestrator.py` & `mcp_server.py`)
+- `AIProviderGateway.generate_bridge_package(run_id, job_description, ssot_context) -> BridgePackage`
+- `AIProviderGateway.verify_and_advance_bridge(bridge_output_json, stage_token) -> str`
+- `create_mcp_server(workspace_dir: Path) -> FastMCP`
+- 4 Tools: `get_ssot_context`, `submit_tailored_payload`, `run_sentinel_audit`, `compile_cv_pdf`

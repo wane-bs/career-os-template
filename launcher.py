@@ -126,7 +126,16 @@ class SmokeTestSentinel:
             mcp_cfg = generate_desktop_mcp_config()
             assert "mcpServers" in mcp_cfg, "MCP desktop config generation failed"
 
-            # 5. Success assertion
+            # 5. Verify PDK SkillManager and Core Skills
+            from scripts.core.skill_manager import SkillManager
+            from scripts.core.pdk_cli import PDKCommandLineInterface
+            sm = SkillManager(workspace_dir=tmp_path)
+            skills = sm.list_installed_skills()
+            assert len(skills) >= 4, f"Expected at least 4 core skills, found {len(skills)}"
+            for s in skills:
+                assert s["is_valid"], f"Skill '{s['name']}' failed validation: {s['errors']}"
+
+            # 6. Success assertion
             print("CAREER_OS_SMOKE_TEST_OK")
             sys.exit(0)
 
@@ -252,6 +261,7 @@ def main() -> None:
         print("  launcher.py                       Launch interactive Streamlit UI")
         print("  launcher.py --mcp                 Launch FastMCP Server (stdio)")
         print("  launcher.py --cli <script> [...]  Execute core script in-process")
+        print("  launcher.py --pdk <command> [...] PDK Developer CLI (list, create-skill, validate-skill, info)")
         print("  launcher.py --smoke-test          Run isolated smoke test suite")
         sys.exit(0)
 
@@ -261,7 +271,13 @@ def main() -> None:
 
     dispatcher = LauncherModeDispatcher(workspace_dir)
 
-    if "--mcp" in sys.argv:
+    if "--pdk" in sys.argv:
+        pdk_idx = sys.argv.index("--pdk")
+        sub_args = sys.argv[pdk_idx + 1 :]
+        from scripts.core.pdk_cli import PDKCommandLineInterface
+        pdk_cli = PDKCommandLineInterface(workspace_dir)
+        sys.exit(pdk_cli.run(sub_args))
+    elif "--mcp" in sys.argv:
         dispatcher.launch_mcp()
     elif "--cli" in sys.argv:
         cli_idx = sys.argv.index("--cli")

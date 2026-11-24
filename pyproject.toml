@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "career-os"
+version = "2.1.0"
+description = "CareerOS: Precision Single-Page Harvard Resume Tailoring, SSOT Grounding & Multi-Modal Agent Engine"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [
+    { name = "CareerOS Community", email = "candidate@example.com" }
+]
+keywords = ["career-os", "resume", "harvard-cv", "adk", "mcp", "agent", "ssot", "latex"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Office/Business",
+    "Topic :: Software Development :: Build Tools",
+]
+dependencies = [
+    "streamlit>=1.30.0",
+    "google-adk>=2.15.0",
+    "mcp>=2.0.0",
+    "keyring>=24.0.0",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0.0",
+    "pip-audit>=2.7.0",
+]
+
+[project.scripts]
+career-os = "launcher:main"
+
+[tool.setuptools]
+py-modules = ["launcher", "ui_app"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["scripts*", "scripts.core*", "scripts.ui*"]

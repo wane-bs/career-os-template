@@ -1,4 +1,4 @@
-# PUBLISH GUIDE: HOW TO FORK & LAUNCH YOUR OWN CAREEROS REPOSITORY (v2.0)
+# PUBLISH GUIDE: HOW TO FORK & LAUNCH YOUR OWN CAREEROS REPOSITORY (v2.1)
 
 This guide walks you through extracting, bootstrapping, and publishing this template as your own independent GitHub repository.
 
@@ -18,7 +18,7 @@ cd ~/my-career-os
 
 ## Step 2: One-Click Bootstrapping (`scripts/bootstrap.py`)
 
-In Architecture v2.0, you don't need to manually rename 14 `.template.*` files or run regex search-and-replace by hand. Use the built-in bootstrap script:
+In Architecture v2.1, you don't need to manually rename 14 `.template.*` files or run regex search-and-replace by hand. Use the built-in bootstrap script:
 
 ```bash
 # Run one-click bootstrap with your personal details
@@ -72,14 +72,15 @@ python3 scripts/validate_ssot.py
 python3 scripts/validate_cv_rules.py
 
 # 3. Compile Master Resume (Harvard 1-Page Certified)
-python3 scripts/compile_cv.py Harvard_Master_Resume.tex
+python3 scripts/compile_cv.py Harvard_Master_Resume.template.tex
+# (Or post-bootstrap: python3 scripts/compile_cv.py Harvard_Master_Resume.tex)
 ```
 
 ---
 
 ## Step 5: Zero-Leakage Pre-Flight Audit & GitHub Push
 
-Before publishing your repository, execute the complete suite of deterministic sentinels to guarantee zero personal secret leakage, syntax compliance, and Harvard 1-page strictness:
+Before publishing your repository, execute the complete suite of deterministic sentinels and the 105-test suite to guarantee zero personal secret leakage, syntax compliance, and Harvard 1-page strictness:
 
 ```bash
 # 1. Run all automated sentinels
@@ -87,6 +88,15 @@ python3 scripts/validate_ssot.py
 python3 scripts/validate_cv_rules.py
 python3 scripts/tailor_pipeline.py --self-test
 python3 scripts/react_update_engine.py --self-test
+
+# 2. Run full 105-test suite & security leakage sentinel
+python3 -m unittest discover tests/ -v
+python3 -m unittest tests/test_security_leakage.py -v
+
+# 3. Verify launcher smoke test & PDK info
+python3 launcher.py --smoke-test
+python3 launcher.py --pdk info
+python3 launcher.py --pdk list
 ```
 
 ### 4-Step Standardized Commit & Push Command Sequence:
@@ -98,7 +108,7 @@ git branch -M main
 
 # 2. Stage and commit all files
 git add .
-git commit -m "feat: CareerOS Architecture v2.0 - DSPy ReAct Engine, Canned Responses & CI/CD"
+git commit -m "feat: CareerOS Architecture v2.1 - Multi-Mode Launcher, Packaging CI/CD, Stage Tokens & UI"
 
 # 3. Create canonical version tag
 git tag -a v2.1.0 -m "Release CareerOS v2.1.0 (Standalone Desktop & FastMCP Release)"
@@ -108,7 +118,7 @@ git remote add origin https://github.com/YOUR_ACCOUNT/career-os.git
 git push -u origin main --tags
 ```
 
-Now your GitHub Actions CI (`.github/workflows/ci.yml`) will automatically run all automated Sentinels on every pull request and push!
+Now your GitHub Actions CI (`.github/workflows/ci.yml`) will automatically run all automated Sentinels and tests on every pull request and push!
 
 ---
 
@@ -117,7 +127,7 @@ Now your GitHub Actions CI (`.github/workflows/ci.yml`) will automatically run a
 CareerOS includes an automated multi-platform release pipeline (`.github/workflows/release.yml`) triggered on any tag starting with `v*` (or manually via `workflow_dispatch`).
 
 ### What the Release Pipeline Produces:
-1. **Pre-Release Audit**: Runs all 59+ unit tests, SSOT sentinels, and Gitleaks scans.
+1. **Pre-Release Audit**: Runs all 59 unit tests, SSOT sentinels, and Gitleaks scans.
 2. **Multi-Platform Build Matrix**:
    - **Windows**: Compiles `CareerOS-Setup.exe` (Inno Setup GUI installer) and `CareerOS-Windows-Portable.zip`.
    - **Linux**: Compiles `CareerOS-Linux-x64.tar.gz`.
@@ -138,13 +148,26 @@ If you are an End-User running the pre-compiled binary without developing source
 - **Linux**: Unpack `tar -xzf CareerOS-Linux-x64.tar.gz` and run `./CareerOS/CareerOS`.
 - **macOS**: Unpack `CareerOS-macOS.zip` and run `./CareerOS/CareerOS`.
 
-### 2. Workspace Architecture (`CareerOS_Workspace`)
+### 2. Xử Lý Cảnh Báo Bảo Mật Hệ Điều Hành (Unsigned Binary)
+CareerOS là dự án mã nguồn mở và tệp thực thi chưa gắn chữ ký số thương mại trả phí. Khi hệ điều hành hiển thị cảnh báo ở lần chạy đầu tiên:
+- **Windows (Microsoft Defender SmartScreen)**: Khi xuất hiện thông báo *"Windows protected your PC"*, nhấn **More info (Thông tin thêm)** $\rightarrow$ **Run anyway (Vẫn chạy)**.
+- **macOS (Apple Gatekeeper)**: Nếu bị chặn ứng dụng từ nhà phát triển chưa định danh, vào **System Settings $\rightarrow$ Privacy & Security $\rightarrow$ Open Anyway**, hoặc chạy lệnh terminal:
+  ```bash
+  xattr -cr /path/to/CareerOS
+  ```
+- **Linux**: Cấp quyền thực thi trước khi chạy: `chmod +x CareerOS`.
+- **Kiểm chứng tính toàn vẹn (SHA256SUMS.txt)**: Đối chiếu mã băm SHA256 đính kèm trong mỗi bản release:
+  - Linux: `sha256sum -c SHA256SUMS.txt`
+  - macOS: `shasum -a 256 -c SHA256SUMS.txt`
+  - Windows: `Get-FileHash CareerOS-Setup.exe -Algorithm SHA256`
+
+### 3. Workspace Architecture (`CareerOS_Workspace`)
 To protect your personal career achievements, the application separates binaries from user data:
 - **Default Location**: `~/CareerOS_Workspace` (Linux/macOS) or `%USERPROFILE%\CareerOS_Workspace` (Windows).
 - **Custom Location**: Override by setting the `CAREER_OS_HOME` environment variable.
 - **Data Persistence**: Updating or uninstalling CareerOS will **never delete** your personal workspace, SSOT files (`metadata/`), or compiled CV PDFs.
 
-### 3. Configuring the 3 AI Modes
+### 4. Configuring the 3 AI Modes
 Open the CareerOS web interface and configure your preferred AI mode in the sidebar:
 1. **Zero-API Prompt Bridge (Stage Token)**:
    - 100% free; requires zero API keys.
@@ -158,7 +181,7 @@ Open the CareerOS web interface and configure your preferred AI mode in the side
    - Runs FastMCP over `stdio` without launching the web browser.
    - Zero stdout noise to maintain JSON-RPC protocol integrity.
 
-### 4. 1-Click MCP Connection (Claude Desktop / Cursor)
+### 5. 1-Click MCP Connection (Claude Desktop / Cursor)
 To connect CareerOS directly to Claude Desktop or Cursor:
 1. Launch CareerOS in MCP mode or generate the config from the SSOT tab.
 2. Add the following to your Claude Desktop configuration (`claude_desktop_config.json`):
@@ -176,7 +199,7 @@ To connect CareerOS directly to Claude Desktop or Cursor:
    }
    ```
 
-### 5. LaTeX Toolchain Installation & PDF Export
+### 6. LaTeX Toolchain Installation & PDF Export
 To compile Harvard 1-Page resumes to PDF locally:
 - **Windows**: Install [MiKTeX](https://miktex.org/) or TeX Live.
 - **Linux**: `sudo apt-get install -y texlive-latex-base texlive-latex-extra texlive-fonts-recommended poppler-utils`.

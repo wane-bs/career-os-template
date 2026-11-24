@@ -19,61 +19,109 @@
 
 ```
 career-os/
-├── README.md                     # Overview & Quick Start
-├── PUBLISH_GUIDE.md              # Publishing Guide for GitHub
-├── RULE.md                       # Master System Rules & SSOT Guardrails
-├── template.config.json          # Dynamic parameters & guardrails configuration
-├── .agentignore                  # Context Boundary Rules for AI Agents
-├── .agents/                      # Autonomous Agent Protocols
+├── .agentignore                       # Context Boundary Rules for AI Agents
+├── .env.example                       # Environment variables template for MCP & API keys
+├── .gitignore                         # Git exclusion rules (venv, cache, secrets, dist aux)
+├── .pre-commit-config.yaml            # Pre-commit hook preventing invalid commits
+├── launcher.py                        # Unified Multi-Entrypoint Launcher (UI, MCP, CLI, Smoke)
+├── PROJECT.md                         # Architecture specifications & milestone tracking
+├── PUBLISH_GUIDE.md                   # Fork & GitHub publishing guide
+├── README.md                          # Public architecture overview & quick start
+├── requirements.txt                   # Dependency manifest (Streamlit, FastMCP, ADK, Keyring)
+├── RULE.template.md                   # Master system rules & SSOT architecture template
+├── template.config.json               # Dynamic parameters, tokens & security guardrails
+├── ui_app.py                          # Streamlit Daily Driver central interface
+├── .agents/                           # Autonomous Agent Protocols & Hooks
 │   ├── hooks/
-│   │   └── applications_filter.json # Active/Archive Application Routing Hook
-│   ├── protocols/                # Standardized Canned Protocols & Matrix
-│   │   ├── canned_responses.md   # Human-readable response templates
-│   │   ├── canned_responses.json # Machine-readable protocol registry
-│   │   └── tool_routing_matrix.md# Tool, skill & MCP routing matrix
+│   │   └── applications_filter.json   # O(1) active/archive application filter hook
+│   ├── protocols/                     # Standardized Protocols & Schemas
+│   │   ├── canned_responses.json      # Machine-readable schema registry
+│   │   ├── canned_responses.md        # Standardized response templates & confirmations
+│   │   └── tool_routing_matrix.md     # DSPy Intent to Skills & FastMCP routing matrix
 │   └── workflows/
-│       ├── career_tracking_workflow.md        # 4-step Career Tracking (LIA)
-│       ├── cv_tailor_workflow.md              # 4-part JD Decoding & CV Tailoring
+│       ├── career_tracking_workflow.md        # LIA framework & immutable Git tagging
+│       ├── cv_tailor_workflow.md              # 4-part JD decoding & CV tailoring workflow
 │       └── information_update_react_workflow.md # 4-step ReAct update loop
-├── metadata/                     # SSOT Storage Layer
-│   ├── core/                     # [Tier 1] Supreme SSOT (Ground truth, profile, skills)
-│   │   ├── GROUND_TRUTH.md       # Canonical Anchor of immutable values
-│   │   ├── profile.md            # Verified contact, university, degree, GPA
-│   │   ├── skills.md             # Categorized skill taxonomy
-│   │   └── career_philosophy.md  # Career thesis and core professional framework
-│   ├── career_roadmap/           # [Tier 1.5] Competency Architecture & Blueprint
-│   │   ├── README.md             # Roadmap overview
-│   │   ├── five_stages_blueprint.md # 5-stage career milestones
-│   │   ├── skills_development_matrix.md # 5-axis competency matrix
-│   │   └── gap_analysis_and_action_plan.md # Quarterly goals and action plans
-│   ├── portfolio/                # [Tier 2] Empirical Proof
-│   │   ├── experiences/          # STAR-formatted work experiences
-│   │   ├── projects/             # Deep-dive project logs and architecture
-│   │   └── credentials/          # Verified certifications and academic records
-│   ├── applications/             # [Tier 3] Localized Job Applications
-│   │   ├── active/               # Active job pipelines
-│   │   ├── completed/            # Completed or accepted offers
-│   │   └── rejected/             # Closed or archived applications
-│   └── archive/                  # [Tier 4] Cold Storage (Forbidden from automatic agent reads)
-├── cv/                           # [Consumer Layer] LaTeX CV Publishing
-│   ├── AGENTS.md                 # LaTeX styling rules & geometry guide
-│   └── Harvard_Master_Resume.tex # Strictly 1-page Harvard Resume template
-├── docs/                         # Internal System Documentation Hub
-│   ├── README.md                 # System Architecture & Operations
-│   ├── SYSTEM_GUIDE.md           # Operating manual & troubleshooting guide
-│   └── RELEASE_NOTES_v2.0.md     # Version 2.0 release notes
-├── tests/                        # Security & Deterministic Test Suites
-│   ├── test_security_leakage.py  # Zero-leakage & PII/Secret sentinel
-│   └── test_bootstrap_dynamics.py# Parameter substitution tests
-└── scripts/                      # Automation & Sentinel Scripts
-    ├── bootstrap.py              # Repository initializer
-    ├── react_update_engine.py    # DSPy ReAct interaction engine
-    ├── one_click_tailor.py       # One-click JD-to-PDF pipeline
-    ├── tailor_pipeline.py        # LaTeXSafeAdapter & Guardrail evaluator
-    ├── compile_cv.py             # LaTeX compiler with Page Count Sentinel
-    ├── validate_ssot.py          # Continuous SSOT integrity auditor
-    ├── validate_cv_rules.py      # Structural rules and links validator
-    └── core/                     # OOP architecture modules (Config, Guardrails, Sentinels)
+├── .github/workflows/
+│   ├── ci.yml                         # GitHub Actions CI automated sentinel validation
+│   └── release.yml                    # Cross-Platform Release Pipeline (Win/Linux/macOS)
+├── cv/                                # LaTeX CV Publishing Layer
+│   ├── AGENTS.md                      # Agent operating rules for LaTeX publishing
+│   ├── Harvard_Master_Resume.template.tex # Master Harvard 1-page template with Block Markers
+│   └── Harvard_Master_Resume.tex      # Master Harvard resume (instantiated upon running bootstrap.py)
+├── dist/                              # Isolated Build & Artifact Outputs
+│   ├── aux/                           # Isolated LaTeX intermediate auxiliary files
+│   └── pdf/                           # Certified Harvard 1-page compiled PDF resumes
+├── docs/                              # Core Documentation Hub
+│   ├── README.md                      # System architecture & operational reference manual (v2.1)
+│   ├── RELEASE_NOTES_v2.0.md          # Version 2.0 release notes (Historical record)
+│   ├── RELEASE_NOTES_v2.1.md          # Version 2.1 release notes (Multi-Mode & Packaging)
+│   └── SYSTEM_GUIDE.md                # Operating manual, troubleshooting & geometry guide
+├── metadata/                          # Single Source of Truth (SSOT) Storage
+│   ├── applications/                  # Employer-specific application dossiers
+│   │   ├── active/                    # Active application pipelines
+│   │   │   └── sample_role/           # Sample role (context.template.md, tailored_payload.json; jd.md created when applying)
+│   │   ├── archived/                  # Closed or archived applications (cold storage)
+│   │   │   └── README.md
+│   │   ├── AGENTS.md                  # Operating rules for applications tier
+│   │   └── README.md                  # Application registry index
+│   ├── career_roadmap/                # Multi-year Blueprint & Competency Matrices
+│   │   ├── AGENTS.md                  # Operating rules for career roadmap tier
+│   │   ├── five_stages_blueprint.template.md # 5-stage career milestones template
+│   │   ├── gap_analysis_and_action_plan.template.md # Quarterly goals and action plan template
+│   │   ├── README.template.md         # Roadmap overview template
+│   │   └── skills_development_matrix.template.md # 5-axis capability matrix template
+│   ├── core/                          # Tier 1 Supreme SSOT Anchors
+│   │   ├── AGENTS.md                  # Operating rules for core SSOT tier
+│   │   ├── career_philosophy.template.md # Career thesis & professional framework template
+│   │   ├── GROUND_TRUTH.template.md   # Canonical Identity Anchor template
+│   │   ├── profile.template.md        # Verified contact, education, GPA template
+│   │   └── skills.template.md         # Categorized skill taxonomy template
+│   └── portfolio/                     # Tier 2 Empirical Proof Records
+│       ├── credentials/               # Verified certifications & academic honors
+│       │   └── cred_sample.template.md
+│       ├── experiences/               # STAR-formatted work experiences
+│       │   └── exp_sample.template.md
+│       ├── projects/                  # Deep-dive technical project proofs
+│       │   └── proj_sample.template.md
+│       └── AGENTS.md                  # Portfolio tier declarative signatures
+├── packaging/                         # Multi-Platform Standalone Packaging
+│   ├── build_local.py                 # Local packaging sentinel & artifact security audit
+│   ├── career_os.spec                 # PyInstaller --onedir packaging specification
+│   └── windows_installer.iss          # Inno Setup 6.x Windows installer configuration
+├── scripts/                           # Deterministic Scripts & Core Engines
+│   ├── core/                          # OOP Architecture Central Library
+│   │   ├── __init__.py                # Package exports
+│   │   ├── adk_orchestrator.py        # Google ADK hybrid agent orchestrator & gateways
+│   │   ├── config.py                  # TemplateConfig, workspace initialization, tokens
+│   │   ├── guardrails.py              # DeterministicGuardrailEvaluator (CompleteAndGrounded)
+│   │   ├── latex_adapter.py           # LaTeXSafeAdapter (special character & URL escaping)
+│   │   ├── mcp_server.py              # FastMCP stdio server (4 cryptographic tools)
+│   │   ├── secret_vault.py            # CompliantSecretVault (OS Keyring, Right to Erasure, PII)
+│   │   ├── sentinels.py               # AbstractSentinel, SSOTSentinel, CVRulesSentinel
+│   │   └── stage_token.py             # RFC 7519 StageTokenManager (HS256 S0->S1->S2->S3)
+│   ├── ui/                            # Streamlit UI Layer (Architecture v2.0)
+│   │   ├── __init__.py                # UI package exports
+│   │   ├── shared.py                  # Scaffolding, SafeProcessAdapter, telemetry, token chain
+│   │   ├── tab_cv_compiler.py         # Auto CV Compiler tab (3-step pipeline, Bridge)
+│   │   ├── tab_interview.py           # Interview Prep tab (STAR drills, notes persistence)
+│   │   └── tab_ssot.py                # SSOT Manager tab (editor, sentinel validation, ReAct)
+│   ├── AGENTS.md                      # Rules for scripts, sentinels, core & ui
+│   ├── bootstrap.py                   # One-click repository initializer
+│   ├── compile_cv.py                  # Multi-pass pdflatex compiler & Page Count Sentinel
+│   ├── one_click_tailor.py            # Web JD extraction, matrix decoding & auto compilation
+│   ├── react_update_engine.py         # DSPy ReAct interaction engine & canned responses
+│   ├── tailor_pipeline.py             # Deterministic tailoring & LaTeX block replacement
+│   ├── validate_cv_rules.py           # Structural CV rules & ATS keyword coverage validator
+│   └── validate_ssot.py               # Continuous SSOT integrity & numerical veracity auditor
+└── tests/                             # Comprehensive Test Suite (59 Tests & Guardrails)
+    ├── __init__.py
+    ├── test_bootstrap_dynamics.py     # Dynamic parameter replacement & escaping tests (3 tests)
+    ├── test_core_architecture.py      # Core JWT, SecretVault, ADK & MCP tests (24 tests)
+    ├── test_integration_pipeline.py   # Complete cryptographic pipeline chain tests (8 tests)
+    ├── test_security_leakage.py       # Zero-leakage, PII, path, secret guardrail tests (5 tests)
+    ├── test_ui_apptest.py             # Streamlit AppTest simulation & resilience tests (7 tests)
+    └── test_ui_smoke.py               # UI import, mock lifecycle & widget key isolation (12 tests)
 ```
 
 ---
@@ -94,23 +142,44 @@ Every candidate must establish their immutable baseline in `metadata/core/GROUND
 
 Before committing or submitting changes:
 ```bash
-# 1. Audit SSOT integrity
+# 1. Audit SSOT integrity & numerical veracity
 python3 scripts/validate_ssot.py
 
-# 2. Check rule constraints
+# 2. Check rule constraints, links & ATS keyword coverage
 python3 scripts/validate_cv_rules.py
 
-# 3. Compile Master Resume with Page Count Sentinel
-python3 scripts/compile_cv.py Harvard_Master_Resume.tex
+# 3. Compile Master Resume with Page Count Sentinel (1 page strict)
+python3 scripts/compile_cv.py Harvard_Master_Resume.template.tex
+# (Or post-bootstrap: python3 scripts/compile_cv.py Harvard_Master_Resume.tex)
+
+# 4. Run full unit test suite (59 tests) & Zero-Leakage audit
+python3 -m unittest discover tests/ -v
+python3 -m unittest tests/test_security_leakage.py -v
+
+# 5. Verify unified launcher smoke test
+python3 launcher.py --smoke-test
 ```
 
 ---
 
-## 5. DSPY REACT INTERACTION & CANNED RESPONSE PROTOCOLS (ARCHITECTURE v2.0)
+## 5. DSPY REACT INTERACTION, CRYPTOGRAPHIC STATE & AGENT PROTOCOLS
 
-When updating candidate records or processing natural language input:
+When updating candidate records, processing natural language input, or orchestrating CV compilation:
 1. **ReAct Ingestion Cycle**: Agents must execute the 4-step loop defined in `.agents/workflows/information_update_react_workflow.md`:
    $$\text{Thought} \longrightarrow \text{Action} \longrightarrow \text{Observation} \longrightarrow \text{Final Answer}$$
 2. **Empirical Number Anchoring**: Every numeric metric mentioned in user input must be formally anchored in the entity's `verified_numbers` YAML Frontmatter list.
 3. **Standardized Output**: All interactive confirmations returned to the candidate must strictly conform to `.agents/protocols/canned_responses.md` (`CANNED_EXP_CONFIRMATION`, `CANNED_PROJ_CONFIRMATION`, `CANNED_CRED_CONFIRMATION`, `CANNED_CORE_CONFIRMATION`, `CANNED_ROADMAP_LIA_CONFIRMATION`).
 4. **Zero Direct LaTeX Edits**: Customizations are emitted exclusively to `tailored_payload.json` and compiled via `scripts/compile_cv.py --payload`.
+5. **Stage Token Cryptographic Transitions (RFC 7519 HS256 JWT)**:
+   - All state transitions across agents and tools are governed by `StageTokenManager` (`scripts/core/stage_token.py`):
+     $$\text{S0 (Grounding)} \xrightarrow{\text{prev\_jti}} \text{S1 (Tailoring)} \xrightarrow{\text{prev\_jti}} \text{S2 (Audit)} \xrightarrow{\text{prev\_jti}} \text{S3 (Compile Ready)} \xrightarrow{\text{prev\_jti}} \text{S4 (Complete)}$$
+   - Every token embeds `payload_sha256` ensuring tamper-resistance. Any compilation attempt without a verified `S3` token is strictly rejected.
+6. **Compliant Secret Vault & Keyring Governance**:
+   - All credentials (`GEMINI_API_KEY`, `OPENAI_API_KEY`, `STAGE_SIGNING_KEY`) are managed exclusively via `CompliantSecretVault` (`scripts/core/secret_vault.py`) interfacing with the OS Keyring (`service_name="career-os-vault"`).
+   - In headless environments (CI/CD, remote servers, Docker), the vault automatically falls back to in-memory RAM (`_ephemeral_store`). Plaintext secrets must **NEVER** be written to disk, code, or `.env`.
+   - **Right to Erasure**: `vault.wipe_all_secrets()` purges all credentials from Keyring, RAM, and `os.environ`.
+   - **Reversible PII Masking**: External model transmissions (Direct API or Zero-API Prompt Bridge) must replace emails and phone numbers via `mask_pii_payload()`, which are safely restored before PDF compilation via `restore_pii_payload()`.
+7. **FastMCP Server Operating Rules**:
+   - FastMCP stdio server (`scripts/core/mcp_server.py`) exposes 4 cryptographic tools (`get_ssot_context`, `submit_tailored_payload`, `run_sentinel_audit`, `compile_cv_pdf`).
+   - Standard I/O discipline: stdout is strictly reserved for JSON-RPC messages; all logging must be directed to `career_os.log` and stderr.
+   - Path Traversal Guardrail: All input file paths must be validated with `_verify_path_within_root(path, workspace_dir)` to prevent directory traversal.

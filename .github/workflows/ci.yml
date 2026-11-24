@@ -39,6 +39,12 @@ jobs:
         run: |
           python3 -m pip install --upgrade pip
           python3 -m pip install -r requirements.txt
+          python3 -m pip install pip-audit
+
+      - name: Dependency Security Audit (pip-audit)
+        run: |
+          # Strict CVE audit for direct and transitive dependencies
+          pip-audit -r requirements.txt --strict
 
       - name: 1. Run Automated Security & Architecture Test Suite
         run: |
@@ -56,7 +62,13 @@ jobs:
       - name: 4. Run Deterministic Tailoring Pipeline Self-Test
         run: python3 scripts/tailor_pipeline.py --self-test
 
-      - name: 5. Compile Master Resume & Verify Harvard 1-Page Strictness
+      - name: 5. Run Launcher Smoke Test & PDK Info Check
+        run: |
+          python3 launcher.py --smoke-test
+          python3 launcher.py --pdk info
+          python3 launcher.py --pdk list
+
+      - name: 6. Compile Master Resume & Verify Harvard 1-Page Strictness
         run: |
           if [ -f cv/Harvard_Master_Resume.tex ]; then
             python3 scripts/compile_cv.py Harvard_Master_Resume.tex

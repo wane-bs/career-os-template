@@ -29,6 +29,10 @@ from .config import WORKSPACE_DIR, TemplateConfig
 from .stage_token import StageTokenManager
 from .secret_vault import CompliantSecretVault
 from .sentinels import SSOTSentinel, CVRulesSentinel
+try:
+    from .version import APP_VERSION
+except ImportError:
+    from scripts.core.version import APP_VERSION
 
 
 def _verify_path_within_root(target_path: Path, root_dir: Path) -> Path:
@@ -60,6 +64,7 @@ def create_mcp_server(
 
     server = FastMCP(
         name="career-os",
+        version=APP_VERSION,
         instructions="Precision Career OS Engine: Harvard Resume Tailoring, SSOT Grounding, and LaTeX Compilation.",
     )
 
@@ -283,10 +288,14 @@ def create_mcp_server(
     return server
 
 
-def generate_desktop_mcp_config(executable_path: Optional[str] = None) -> Dict[str, Any]:
+def generate_desktop_mcp_config(
+    executable_path: Optional[str] = None,
+    client_type: str = "generic",
+    workspace_dir: Optional[Path] = None,
+) -> Dict[str, Any]:
     """
     Generates a 1-click JSON configuration for connecting CareerOS MCP Server
-    to Claude Desktop, Cursor, or agy.
+    to Claude Desktop, Cursor, Antigravity, or other desktop MCP clients.
     """
     cmd = executable_path or sys.executable
     if getattr(sys, "frozen", False) and executable_path is None:
@@ -295,14 +304,16 @@ def generate_desktop_mcp_config(executable_path: Optional[str] = None) -> Dict[s
         server_script = Path(__file__).resolve()
         args = [str(server_script)]
 
+    env_dict = {
+        "CAREER_OS_HOME": str(workspace_dir.resolve()) if workspace_dir else "${CAREER_OS_HOME}"
+    }
+
     return {
         "mcpServers": {
             "career-os": {
                 "command": cmd,
                 "args": args,
-                "env": {
-                    "CAREER_OS_HOME": "${CAREER_OS_HOME}"
-                }
+                "env": env_dict,
             }
         }
     }

@@ -27,13 +27,21 @@ except ImportError:
 try:
     from scripts.core.secret_vault import CompliantSecretVault
     from scripts.core.mcp_server import generate_desktop_mcp_config
+    from scripts.core.version import APP_VERSION
+    from scripts.core.updater import AutoUpdaterService, UpdateVerificationError, UpdateInfo
 except ImportError:
     try:
         from core.secret_vault import CompliantSecretVault
         from core.mcp_server import generate_desktop_mcp_config
+        from core.version import APP_VERSION
+        from core.updater import AutoUpdaterService, UpdateVerificationError, UpdateInfo
     except ImportError:
         CompliantSecretVault = None  # type: ignore
         generate_desktop_mcp_config = None  # type: ignore
+        APP_VERSION = "2.1.0"
+        AutoUpdaterService = None  # type: ignore
+        UpdateVerificationError = Exception  # type: ignore
+        UpdateInfo = None  # type: ignore
 
 try:
     from scripts.ui.shared import get_environment_telemetry
@@ -71,6 +79,7 @@ class CareerOSApp:
         interview_renderer: Optional[Callable[[], None]] = None,
         telemetry_provider: Optional[Callable[[], Dict[str, Any]]] = None,
         vault: Optional[Any] = None,
+        updater: Optional[Any] = None,
     ):
         self.st = st if st_module is _DEFAULT_ST else st_module
         self.ssot_renderer = ssot_renderer or render_ssot_tab
@@ -82,6 +91,12 @@ class CareerOSApp:
             if vault is not None
             else (CompliantSecretVault() if CompliantSecretVault is not None else None)
         )
+        self.updater = (
+            updater
+            if updater is not None
+            else (AutoUpdaterService() if AutoUpdaterService is not None else None)
+        )
+        self.app_version = APP_VERSION
 
     def configure_page(self) -> None:
         """Configures Streamlit page layout and title."""
@@ -106,7 +121,68 @@ class CareerOSApp:
 
         with self.st.sidebar:
             self.st.title("💼 Career OS")
-            self.st.caption("Personal Career Operating System v2.0")
+            self.st.caption(f"Personal Career Operating System v{self.app_version}")
+            self.st.divider()
+
+            # 0. 1-Click Auto-Updater
+            self.st.subheader("🔄 Phiên bản & Cập nhật")
+            self.st.markdown(f"**Phiên bản hiện tại:** `v{self.app_version}`")
+            if self.st.button("🔍 Kiểm tra cập nhật", key="sidebar_check_update_btn", use_container_width=True):
+                if self.updater is not None:
+                    with self.st.spinner("Đang kết nối kiểm tra bản phát hành mới..."):
+                        u_info = self.updater.check_for_updates()
+                        if hasattr(self.st, "session_state"):
+                            self.st.session_state["update_info"] = u_info
+
+            # Process cached update state
+            cached_update: Optional[Any] = None
+            if hasattr(self.st, "session_state"):
+                cached_update = self.st.session_state.get("update_info")
+
+            if cached_update is not None:
+                if getattr(cached_update, "error", None):
+                    self.st.warning(f"⚠️ {cached_update.error}")
+                elif getattr(cached_update, "has_update", False):
+                    self.st.success(f"🎉 **Đã có bản phát hành mới: v{cached_update.latest_version}**")
+                    if getattr(cached_update, "release_notes", None):
+                        with self.st.expander("📋 Release Notes", expanded=False):
+                            self.st.markdown(cached_update.release_notes)
+
+                    if self.st.button("🚀 Cập nhật ngay (1-Click)", key="sidebar_apply_update_btn", use_container_width=True):
+                        if self.updater is not None:
+                            prog_bar = self.st.progress(0, text="Bắt đầu tải gói cập nhật...")
+                            status_holder = self.st.empty()
+
+                            def progress_callback(downloaded: int, total: int) -> None:
+                                if total > 0:
+                                    ratio = min(1.0, downloaded / total)
+                                    prog_bar.progress(
+                                        ratio,
+                                        text=f"Đang tải: {downloaded // 1024} KB / {total // 1024} KB ({int(ratio * 100)}%)",
+                                    )
+                                else:
+                                    status_holder.caption(f"Đã tải {downloaded // 1024} KB...")
+
+                            try:
+                                status_holder.info("⏳ Đang tải và xác thực chữ ký SHA-256...")
+                                downloaded_pkg = self.updater.download_and_verify(
+                                    cached_update,
+                                    progress_cb=progress_callback,
+                                )
+                                prog_bar.progress(1.0, text="✅ Xác thực chữ ký SHA-256 thành công!")
+                                status_holder.success("✅ Xác thực mã băm SHA-256 thành công!")
+                                ok, apply_msg = self.updater.apply_update_and_restart(downloaded_pkg)
+                                if ok:
+                                    self.st.success(f"🚀 {apply_msg}")
+                                else:
+                                    self.st.info(f"ℹ️ {apply_msg}")
+                            except UpdateVerificationError as uve:
+                                status_holder.error(f"❌ Xác thực toàn vẹn thất bại: {uve}")
+                            except Exception as err:
+                                status_holder.error(f"❌ Lỗi tiến trình cập nhật: {err}")
+                else:
+                    self.st.info(f"✅ Bạn đang sử dụng phiên bản mới nhất (`v{self.app_version}`).")
+
             self.st.divider()
 
             # 1. AI Mode Selector

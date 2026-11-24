@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+CareerOS Product Development Kit (PDK) Command-Line Interface.
+Provides developer tooling for:
+- Listing registered workspace skills (`pdk list`).
+- Scaffolding new custom skills (`pdk create-skill <name>`).
+- Validating skills for safety, schema, and zero PII (`pdk validate-skill <name>`).
+- Exporting desktop MCP configuration (`pdk export-mcp-config`).
+- Displaying PDK environment telemetry (`pdk info`).
+"""
+
+import sys
+import json
+import argparse
+from pathlib import Path
+from typing import List, Optional
+
+from .config import WORKSPACE_DIR
+from .skill_manager import SkillManager
+from .version import APP_VERSION
+from .mcp_server import generate_desktop_mcp_config
+from .secret_vault import CompliantSecretVault
+
+
+class PDKCommandLineInterface:
+    """Dispatches and executes PDK developer subcommands."""
+
+    def __init__(self, workspace_dir: Optional[Path] = None):
+        self.workspace_dir = (workspace_dir or WORKSPACE_DIR).resolve()
+        self.skill_mgr = SkillManager(workspace_dir=self.workspace_dir)
+
+    def cmd_list(self, args: argparse.Namespace) -> int:
+        """Lists all installed skills and their validation status."""
+        skills = self.skill_mgr.list_installed_skills()
+        if not skills:
+            print(f"[PDK] No skills found in '{self.skill_mgr.skills_dir}'.")
+            return 0
+
+        print(f"\n=== CAREEROS PDK SKILL REGISTRY (Total: {len(skills)}) ===")
+        print(f"{'STATUS':<8} {'TYPE':<8} {'SKILL NAME':<28} {'VERSION':<10} {'DESCRIPTION'}")
+        print("-" * 85)
+
+        for s in skills:
+            status = "VALID" if s["is_valid"] else "INVALID"
+            s_type = "CORE" if s["is_core"] else "CUSTOM"
+            name = s["name"]
+            ver = s["version"]
+            desc = s["description"]
+            if len(desc) > 38:
+                desc = desc[:35] + "..."
+            print(f"{status:<8} {s_type:<8} {name:<28} {ver:<10} {desc}")
+            if not s["is_valid"] and s["errors"]:
+                for err in s["errors"]:
+                    print(f"         └── [ERROR]: {err}")
+
+        print("")
+        return 0
+
+    def cmd_create_skill(self, args: argparse.Namespace) -> int:
+        """Scaffolds a new user-defined custom skill."""
+        name = args.name
+        desc = args.desc or ""
+        author = args.author or "User"
+        category = args.category or "custom"
+
+        try:
+            skill_dir = self.skill_mgr.scaffold_custom_skill(
+                name=name,
+                description=desc,
+                author=author,
+                category=category,
+            )
+            rel_path = skill_dir.relative_to(self.workspace_dir)
+            print(f"\n[SUCCESS] Scaffolded new custom skill in: {rel_path}")
+            print(f"Edit '{rel_path}/SKILL.md' to customize your skill protocol.")
+            print(f"Verify anytime via: python launcher.py --pdk validate-skill {name}\n")
+            return 0
+        except Exception as e:
+            sys.stderr.write(f"\n[ERROR] Failed to scaffold custom skill '{name}': {e}\n\n")
+            return 1
+
+    def cmd_validate_skill(self, args: argparse.Namespace) -> int:
+        """Validates a skill directory for schema, zero-leakage, and security invariants."""
+        target = args.name_or_path
+        is_valid, errors = self.skill_mgr.validate_skill(target)
+
+        print(f"\n=== PDK SKILL AUDIT: '{target}' ===")
+        if is_valid:
+            print("Status: PASSED (100% compliant with CareerOS PDK standards)")
+            print("- YAML Frontmatter: Valid schema")
+            print("- Privacy Guardrail: Zero concrete PII strings")
+            print("- Security Boundary: Zero absolute local paths")
+            print("- Safe Execution: Zero forbidden dynamic calls\n")
+            return 0
+        else:
+            print("Status: FAILED")
+            for idx, err in enumerate(errors, start=1):
+                print(f"  {idx}. [VIOLATION] {err}")
+            print("")
+            return 1
+
+    def cmd_export_mcp_config(self, args: argparse.Namespace) -> int:
+        """Exports desktop MCP configuration JSON."""
+        client = getattr(args, "client", "generic")
+        cfg = generate_desktop_mcp_config(
+            client_type=client,
+            workspace_dir=self.workspace_dir,
+        )
+        print(json.dumps(cfg, indent=2))
+        return 0
+
+    def cmd_info(self, args: argparse.Namespace) -> int:
+        """Prints PDK environment telemetry and framework readiness."""
+        vault = CompliantSecretVault()
+        backend_name = vault.get_active_backend_name()
+
+        try:
+            import google.adk
+            adk_status = f"AVAILABLE (v{getattr(google.adk, '__version__', '2.x')})"
+        except ImportError:
+            adk_status = "NOT INSTALLED"
+
+        try:
+            import mcp
+            mcp_status = f"AVAILABLE (v{getattr(mcp, '__version__', '2.x')})"
+        except ImportError:
+            mcp_status = "NOT INSTALLED"
+
+        skills = self.skill_mgr.list_installed_skills()
+        core_count = sum(1 for s in skills if s["is_core"])
+        custom_count = len(skills) - core_count
+
+        print("\n=== CAREEROS PRODUCT DEVELOPMENT KIT (PDK) TELEMETRY ===")
+        print(f"  • PDK Engine Version:     v{APP_VERSION}")
+        print(f"  • Workspace Root:         {self.workspace_dir}")
+        print(f"  • Secret Vault Backend:   {backend_name}")
+        print(f"  • Google ADK Gateway:     {adk_status}")
+        print(f"  • FastMCP Protocol:       {mcp_status}")
+        print(f"  • Skills Registered:      {len(skills)} total ({core_count} core, {custom_count} custom)")
+        print("=========================================================\n")
+        return 0
+
+    def run(self, argv: List[str]) -> int:
+        """Parses and executes PDK subcommands."""
+        parser = argparse.ArgumentParser(
+            prog="launcher.py --pdk",
+            description="CareerOS Product Development Kit (PDK) CLI",
+        )
+        subparsers = parser.add_subparsers(dest="subcommand", help="PDK Subcommand")
+
+        # pdk list
+        subparsers.add_parser("list", help="List all installed workspace skills")
+
+        # pdk create-skill <name>
+        create_p = subparsers.add_parser("create-skill", help="Scaffold a new custom skill")
+        create_p.add_argument("name", help="Alphanumeric skill name (e.g., 'financial-analyst')")
+        create_p.add_argument("--desc", help="Short description of the skill", default="")
+        create_p.add_argument("--author", help="Author name or entity", default="User")
+        create_p.add_argument("--category", help="Category tag", default="custom")
+
+        # pdk validate-skill <name_or_path>
+        val_p = subparsers.add_parser("validate-skill", help="Audit skill for safety and schema")
+        val_p.add_argument("name_or_path", help="Skill name or path")
+
+        # pdk export-mcp-config
+        exp_p = subparsers.add_parser("export-mcp-config", help="Export desktop MCP config JSON")
+        exp_p.add_argument("--client", choices=["cursor", "claude", "antigravity", "generic"], default="generic")
+
+        # pdk info
+        subparsers.add_parser("info", help="Display PDK environment and framework telemetry")
+
+        parsed = parser.parse_args(argv)
+        if not parsed.subcommand:
+            parser.print_help()
+            return 0
+
+        handler_map = {
+            "list": self.cmd_list,
+            "create-skill": self.cmd_create_skill,
+            "validate-skill": self.cmd_validate_skill,
+            "export-mcp-config": self.cmd_export_mcp_config,
+            "info": self.cmd_info,
+        }
+
+        handler = handler_map.get(parsed.subcommand)
+        if handler:
+            return handler(parsed)
+
+        parser.print_help()
+        return 1
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    """Entry point for PDK CLI."""
+    cli = PDKCommandLineInterface()
+    return cli.run(argv if argv is not None else sys.argv[1:])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

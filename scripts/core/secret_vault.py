@@ -66,6 +66,15 @@ class CompliantSecretVault:
             except Exception:
                 self._use_ephemeral_only = True
 
+    def get_active_backend_name(self) -> str:
+        """Returns the name of the active keyring backend or RAM fallback."""
+        if self._use_ephemeral_only or keyring is None:
+            return "RAM Ephemeral Store (Headless Fallback)"
+        try:
+            return keyring.get_keyring().__class__.__name__
+        except Exception:
+            return "RAM Ephemeral Store (Headless Fallback)"
+
     def set_secret(self, key_name: str, value: str) -> bool:
         """Stores a secret securely in the OS Keyring or RAM fallback."""
         if not key_name:

@@ -1,5 +1,6 @@
-# Career OS Dependencies
-streamlit>=1.30.0
-google-adk>=2.15.0
-mcp>=2.3.0
-keyring>=25.0.0
+# Career OS Dependencies - Pinned for Cross-Platform Pre-Release v2.1.0
+streamlit==1.67.0
+google-adk==2.15.0
+mcp==2.3.0
+keyring==25.7.0
+

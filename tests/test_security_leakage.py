@@ -186,6 +186,8 @@ class TestSecurityLeakage(unittest.TestCase):
         required_modules = [
             "__init__.py",
             "config.py",
+            "version.py",
+            "updater.py",
             "latex_adapter.py",
             "guardrails.py",
             "sentinels.py",

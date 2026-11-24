@@ -95,11 +95,9 @@ class TestUIAppTest(unittest.TestCase):
         tabs = at.tabs
         self.assertTrue(len(tabs) >= 3, "Application should have 3 main functional tabs.")
 
-        # Tab 0: SSOT Manager interaction (switch category, trigger validation)
-        cat_select = at.selectbox(key="ssot_category_select")
-        self.assertIsNotNone(cat_select)
-        at = cat_select.select("Core Profile (metadata/core)").run()
-        self.assertFalse(at.exception)
+        # Tab 0: SSOT Manager interaction (verify AI auto-fill input & trigger validation)
+        profile_ai_input = at.text_area(key="ssot_profile_ai_input")
+        self.assertIsNotNone(profile_ai_input)
 
         val_btn = at.button(key="ssot_validate_btn")
         self.assertIsNotNone(val_btn)

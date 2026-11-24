@@ -46,7 +46,7 @@ def ensure_workspace(
     is_separate = b_dir != w_dir
 
     if (is_separate and not target_config.exists()) or force_copy:
-        ignored_names = {".git", "__pycache__", ".venv", "venv", "dist", ".pytest_cache"}
+        ignored_names = {".git", "__pycache__", ".venv", "venv", "dist", ".pytest_cache", ".backups"}
         if b_dir.exists():
             for item in b_dir.iterdir():
                 if item.name in ignored_names:
@@ -62,6 +62,13 @@ def ensure_workspace(
                         )
                     else:
                         shutil.copy2(item, dest_item)
+
+    # Always ensure .agents/skills is populated if present in bundle but missing in workspace
+    b_skills = b_dir / ".agents" / "skills"
+    w_skills = w_dir / ".agents" / "skills"
+    if b_skills.exists() and not w_skills.exists():
+        w_skills.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(b_skills, w_skills, ignore=shutil.ignore_patterns("__pycache__"))
 
     return w_dir
 
