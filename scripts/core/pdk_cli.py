@@ -110,6 +110,53 @@ class PDKCommandLineInterface:
         print(json.dumps(cfg, indent=2))
         return 0
 
+    def cmd_db_status(self, args: argparse.Namespace) -> int:
+        """Displays SQLite storage telemetry, memory ceilings, and active profile."""
+        from .database import CareerOSDatabase
+
+        db = CareerOSDatabase(self.workspace_dir)
+        telem = db.get_device_storage_telemetry()
+        print("\n=== CAREEROS SQLITE ENGINE TELEMETRY ===")
+        print(f"  • Initialized:       {telem['initialized']}")
+        print(f"  • DB Path (rel):     {db.config_mgr.rel_db_path}")
+        print(f"  • Journal Mode:      {telem['journal_mode']}")
+        print(f"  • Cache Ceiling:     {telem['cache_ceiling_kb']} KB")
+        print(f"  • MMap Ceiling:      {telem['mmap_ceiling_mb']} MB")
+        print(f"  • DB Size / WAL:     {telem['db_size_kb']} KB / {telem['wal_size_kb']} KB")
+        print(f"  • Audit Chain Valid: {telem['audit_chain_valid']}")
+        if telem["initialized"]:
+            active = db.get_active_profile()
+            print(f"  • Active Profile:    {active['slug']} ({active['display_name']})")
+            print(f"  • Table Counts:      {json.dumps(telem['table_counts'])}")
+        print("========================================\n")
+        return 0
+
+    def cmd_db_sync(self, args: argparse.Namespace) -> int:
+        """Initializes SQLite schema and incrementally indexes SSOT documents and applications."""
+        from .database import CareerOSDatabase
+
+        db = CareerOSDatabase(self.workspace_dir)
+        db.initialize()
+        ssot_stats = db.sync_ssot_index()
+        apps_imported = db.sync_filesystem_applications()
+        print("\n=== CAREEROS SQLITE SYNC COMPLETE ===")
+        print(f"  • SSOT Indexed Docs:  {ssot_stats['indexed_docs']}")
+        print(f"  • Skipped Unchanged:  {ssot_stats['skipped_unchanged']}")
+        print(f"  • Pruned Docs:        {ssot_stats['pruned_docs']}")
+        print(f"  • Indexed Chunks:     {ssot_stats['indexed_chunks']}")
+        print(f"  • Indexed Templates:  {ssot_stats['indexed_templates']}")
+        print(f"  • Apps Registered:    {apps_imported}")
+        print("=====================================\n")
+        return 0
+
+    def cmd_db_audit(self, args: argparse.Namespace) -> int:
+        """Runs SQLite integrity, FK, hash-chain, zero-secret, and path security audit."""
+        from .database import DatabaseIntegritySentinel
+
+        sentinel = DatabaseIntegritySentinel(self.workspace_dir)
+        passed = sentinel.run_audit(json_mode=getattr(args, "json_errors", False))
+        return 0 if passed else 1
+
     def cmd_info(self, args: argparse.Namespace) -> int:
         """Prints PDK environment telemetry and framework readiness."""
         vault = CompliantSecretVault()
@@ -170,6 +217,12 @@ class PDKCommandLineInterface:
         # pdk info
         subparsers.add_parser("info", help="Display PDK environment and framework telemetry")
 
+        # pdk db-status / db-sync / db-audit
+        subparsers.add_parser("db-status", help="Display SQLite engine memory ceilings and telemetry")
+        subparsers.add_parser("db-sync", help="Initialize SQLite and incrementally sync SSOT & applications")
+        audit_p = subparsers.add_parser("db-audit", help="Audit SQLite integrity, audit hash chain, and security")
+        audit_p.add_argument("--json-errors", action="store_true", help="Output JSON telemetry")
+
         parsed = parser.parse_args(argv)
         if not parsed.subcommand:
             parser.print_help()
@@ -181,6 +234,9 @@ class PDKCommandLineInterface:
             "validate-skill": self.cmd_validate_skill,
             "export-mcp-config": self.cmd_export_mcp_config,
             "info": self.cmd_info,
+            "db-status": self.cmd_db_status,
+            "db-sync": self.cmd_db_sync,
+            "db-audit": self.cmd_db_audit,
         }
 
         handler = handler_map.get(parsed.subcommand)

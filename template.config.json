@@ -39,5 +39,16 @@
     ],
     "max_char_per_bullet": 160,
     "max_bullets_per_entry": 4
+  },
+  "database": {
+    "rel_db_path": ".state/career_os.db",
+    "journal_mode": "WAL",
+    "synchronous": "NORMAL",
+    "cache_size_kb": 8000,
+    "mmap_size_bytes": 33554432,
+    "busy_timeout_ms": 5000,
+    "fts_max_terms": 16,
+    "default_page_limit": 25,
+    "max_page_limit": 100
   }
 }

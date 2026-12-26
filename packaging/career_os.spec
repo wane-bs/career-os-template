@@ -37,6 +37,7 @@ hiddenimports = [
     "scripts.core.skill_manager",
     "scripts.core.pdk_cli",
     "scripts.core.ssot_normalizer",
+    "scripts.core.database",
     "scripts.ui.shared",
     "scripts.ui.tab_ssot",
     "scripts.ui.tab_cv_compiler",
@@ -78,7 +79,7 @@ datas += safe_collect_data("streamlit")
 # Embed application data: ui_app.py, scripts/, cv/, metadata/, template.config.json, .env.example, .agents/
 # Strict security exclusion: .env, .git/, dist/, tests/, __pycache__/, *.pyc, PDF/aux files
 EXCLUDE_EXTS = {".pyc", ".pdf", ".aux", ".log", ".fls", ".fdb_latexmk", ".synctex.gz", ".out", ".toc"}
-EXCLUDE_DIRS = {".git", "dist", "build", "tests", "__pycache__", ".pytest_cache", ".venv", "venv", ".backups"}
+EXCLUDE_DIRS = {".git", "dist", "build", "tests", "__pycache__", ".pytest_cache", ".venv", "venv", ".backups", ".state", "profiles"}
 EXCLUDE_FILENAMES = {".env"}
 
 def collect_app_tree(relative_folder: str):

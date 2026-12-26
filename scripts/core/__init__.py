@@ -37,6 +37,11 @@ _LAZY_EXPORTS: Dict[str, Tuple[str, str]] = {
     "SSOTNormalizer": (".ssot_normalizer", "SSOTNormalizer"),
     "SkillManager": (".skill_manager", "SkillManager"),
     "PDKSkillValidator": (".skill_manager", "PDKSkillValidator"),
+    "CareerOSDatabase": (".database", "CareerOSDatabase"),
+    "DatabaseConfigManager": (".database", "DatabaseConfigManager"),
+    "SafeSQLiteAdapter": (".database", "SafeSQLiteAdapter"),
+    "DatabaseGuardrailEvaluator": (".database", "DatabaseGuardrailEvaluator"),
+    "DatabaseIntegritySentinel": (".database", "DatabaseIntegritySentinel"),
 }
 
 __all__ = list(_LAZY_EXPORTS.keys())

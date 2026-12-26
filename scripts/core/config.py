@@ -122,7 +122,7 @@ def ensure_workspace(
                             item,
                             dest_item,
                             ignore=shutil.ignore_patterns(
-                                ".git", "__pycache__", "*.pyc", ".venv", "venv", "dist", ".pytest_cache", ".backups"
+                                ".git", "__pycache__", "*.pyc", ".venv", "venv", "dist", ".pytest_cache", ".backups", ".state", "profiles"
                             ),
                             dirs_exist_ok=True,
                         )
@@ -247,6 +247,10 @@ class TemplateConfig:
     @property
     def max_char_per_bullet(self) -> int:
         return self.guardrails.get("max_char_per_bullet", 160)
+
+    @property
+    def database_config(self) -> Dict[str, Any]:
+        return dict(self.raw_data.get("database", {}))
 
     @property
     def max_bullets_per_entry(self) -> int:

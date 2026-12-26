@@ -124,6 +124,8 @@ class SafeProcessAdapter:
         sys.argv = [str(target_script)] + (args or [])
         if env_overrides:
             os.environ.update(env_overrides)
+        if not (env_overrides and "CAREER_OS_HOME" in env_overrides):
+            os.environ["CAREER_OS_HOME"] = str(work_dir)
 
         # Ensure project root and scripts dir are on sys.path
         if str(self.project_root) not in sys.path:

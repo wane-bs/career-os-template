@@ -9,6 +9,8 @@ build/
 dist/pdf/
 dist/aux/
 .backups/
+.state/
+profiles/
 *.bak/
 career_os.log*
 

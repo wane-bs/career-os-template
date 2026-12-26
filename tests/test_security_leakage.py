@@ -33,6 +33,8 @@ class TestSecurityLeakage(unittest.TestCase):
         "build",
         ".venv",
         "venv",
+        ".state",
+        "profiles",
         "tests",
     }
 
@@ -195,6 +197,7 @@ class TestSecurityLeakage(unittest.TestCase):
             "secret_vault.py",
             "adk_orchestrator.py",
             "mcp_server.py",
+            "database.py",
         ]
         for mod in required_modules:
             self.assertTrue((core_dir / mod).exists(), f"scripts/core/{mod} must exist")

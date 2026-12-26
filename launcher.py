@@ -136,7 +136,20 @@ class SmokeTestSentinel:
             for s in skills:
                 assert s["is_valid"], f"Skill '{s['name']}' failed validation: {s['errors']}"
 
-            # 6. Success assertion
+            # 6. Verify Security-First SQLite Engine in isolated temp workspace
+            from scripts.core.database import CareerOSDatabase, DatabaseIntegritySentinel
+            db = CareerOSDatabase(workspace_dir=tmp_path)
+            db.initialize()
+            db.sync_ssot_index()
+            _ = db.query_ssot_chunks("Python")
+            created_app = db.create_application("SmokeCorp", "Quant Analyst", "Python SQL")
+            assert created_app["storage_zone"] == "active"
+            archived_app = db.transition_application("smokecorp_quant_analyst", "archived")
+            assert archived_app["storage_zone"] == "archived"
+            db_sentinel = DatabaseIntegritySentinel(workspace_root=tmp_path)
+            assert db_sentinel.run_audit(json_mode=False), f"SQLite audit failed: {db_sentinel.errors}"
+
+            # 7. Success assertion
             print("CAREER_OS_SMOKE_TEST_OK")
             sys.exit(0)
 

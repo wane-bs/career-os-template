@@ -25,16 +25,19 @@ try:
     from scripts.core.stage_token import StageTokenManager
     from scripts.core.secret_vault import CompliantSecretVault
     from scripts.core.adk_orchestrator import AIProviderGateway, AIMode
+    from scripts.core.database import CareerOSDatabase
 except ImportError:
     try:
         from core.stage_token import StageTokenManager
         from core.secret_vault import CompliantSecretVault
         from core.adk_orchestrator import AIProviderGateway, AIMode
+        from core.database import CareerOSDatabase
     except ImportError:
         StageTokenManager = None  # type: ignore
         CompliantSecretVault = None  # type: ignore
         AIProviderGateway = None  # type: ignore
         AIMode = None  # type: ignore
+        CareerOSDatabase = None  # type: ignore
 
 try:
     from scripts.core.config import resolve_toolchain_binary
@@ -147,6 +150,17 @@ class CVCompilerTabController:
         clean_role = role.strip()
         if not clean_company or not clean_role:
             return False, "Vui lòng nhập đầy đủ Tên công ty và Vị trí ứng tuyển.", None
+
+        # Use ACID SQLite workflow if database is already initialized
+        if CareerOSDatabase is not None:
+            try:
+                db = CareerOSDatabase(self.project_root)
+                if db.is_initialized():
+                    app_rec = db.create_application(clean_company, clean_role)
+                    created_dir = (self.project_root / app_rec["rel_dir_path"]).resolve()
+                    return True, f"Đã khởi tạo thành công hồ sơ ứng tuyển (SQL ACID): {app_rec['slug']}", created_dir
+            except Exception as exc:
+                return False, f"Không thể tạo hồ sơ qua SQLite: {exc}", None
 
         slug = sanitize_slug(f"{clean_company}_{clean_role}")
         app_dir = self.project_root / "metadata" / "applications" / "active" / slug
@@ -743,6 +757,62 @@ ats_target_keywords: []
             except Exception as e:
                 st.error(f"Không thể đọc file PDF: {str(e)}")
 
+    def render_lifecycle_management(self, app_dir: Path) -> None:
+        """Renders ACID application status transition and archived dossier restore controls."""
+        if st is None or CareerOSDatabase is None:
+            return
+
+        statuses = [
+            "draft",
+            "tailored",
+            "validated",
+            "compiled",
+            "applied",
+            "interviewing",
+            "offered",
+            "rejected",
+            "archived",
+        ]
+        with st.expander("🔄 Quản lý Vòng đời & Chuyển Hồ sơ Ứng tuyển (SQL ACID Lifecycle)", expanded=False):
+            target_status = st.selectbox(
+                "Chuyển trạng thái hồ sơ hiện tại:",
+                options=statuses,
+                key="cv_lifecycle_status_select",
+            )
+            if st.button("⚡ Cập nhật / Chuyển Trạng Thái Hồ Sơ", key="cv_lifecycle_apply_btn"):
+                try:
+                    db = CareerOSDatabase(self.project_root)
+                    db.initialize()
+                    db.sync_filesystem_applications()
+                    res = db.transition_application(app_dir.name, target_status)
+                    st.success(
+                        f"✅ Đã chuyển `{res['slug']}` sang `{res['status']}` (zone: `{res['storage_zone']}`)."
+                    )
+                except Exception as exc:
+                    st.error(f"❌ Chuyển trạng thái thất bại: {exc}")
+
+            archived_dir = self.project_root / "metadata" / "applications" / "archived"
+            archived_apps = (
+                sorted([p.name for p in archived_dir.iterdir() if p.is_dir() and not p.name.startswith(".")])
+                if archived_dir.exists()
+                else []
+            )
+            if archived_apps:
+                restore_slug = st.selectbox(
+                    "Hồ sơ đã lưu trữ (archived):",
+                    options=archived_apps,
+                    key="cv_lifecycle_restore_select",
+                )
+                if st.button("♻️ Khôi phục về Active", key="cv_lifecycle_restore_btn"):
+                    try:
+                        db = CareerOSDatabase(self.project_root)
+                        db.initialize()
+                        db.sync_filesystem_applications()
+                        res = db.transition_application(restore_slug, "draft")
+                        st.success(f"✅ Đã khôi phục `{res['slug']}` về `active/`.")
+                    except Exception as exc:
+                        st.error(f"❌ Khôi phục thất bại: {exc}")
+
     def render(self) -> None:
         """Main rendering routine for the Auto CV Compiler tab."""
         if st is None:
@@ -770,7 +840,10 @@ ats_target_keywords: []
         # 3. 3-Step Pipeline Controls
         self.render_pipeline_controls(app_dir, slug, company, role, jd_text)
 
-        # 4. PDF Delivery & Download
+        # 4. Lifecycle Transition & Archival Controls
+        self.render_lifecycle_management(app_dir)
+
+        # 5. PDF Delivery & Download
         self.render_pdf_delivery(slug)
 
 

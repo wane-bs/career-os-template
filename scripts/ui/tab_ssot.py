@@ -27,17 +27,20 @@ try:
     from scripts.core.secret_vault import CompliantSecretVault
     from scripts.core.backup_manager import WorkspaceBackupManager
     from scripts.core.ssot_normalizer import SSOTNormalizer
+    from scripts.core.database import CareerOSDatabase
 except ImportError:
     try:
         from core.stage_token import StageTokenManager
         from core.secret_vault import CompliantSecretVault
         from core.backup_manager import WorkspaceBackupManager
         from core.ssot_normalizer import SSOTNormalizer
+        from core.database import CareerOSDatabase
     except ImportError:
         StageTokenManager = None  # type: ignore
         CompliantSecretVault = None  # type: ignore
         WorkspaceBackupManager = None  # type: ignore
         SSOTNormalizer = None  # type: ignore
+        CareerOSDatabase = None  # type: ignore
 
 try:
     from scripts.ui.shared import (
@@ -650,6 +653,102 @@ class SSOTTabController:
                         except Exception as err:
                             st.error(f"❌ Lỗi bảo mật / khôi phục: {err}")
 
+    def _render_database_profiles_tab(self) -> None:
+        st.subheader("🗄️ Đa Hồ Sơ & SQLite FTS5 Engine (Local-First ACID)")
+        st.caption(
+            "Lưu trữ trạng thái quan hệ, tìm kiếm bullet điểm chuẩn Google XYZ bằng `FTS5` BM25 "
+            "và chuyển đổi nhiều hồ sơ ứng viên với khóa trần RAM thiết bị (`WAL`, `8 MB` page cache, `Zero-BLOB`, `Zero-Secret`)."
+        )
+        if CareerOSDatabase is None:
+            st.error("Không tìm thấy module `scripts/core/database.py`.")
+            return
+
+        db = CareerOSDatabase(self.project_root)
+        if not db.is_initialized():
+            telem = db.get_device_storage_telemetry()
+            c1, c2, c3 = st.columns(3)
+            c1.metric("Chế độ nhật ký", telem["journal_mode"])
+            c2.metric("Trần Cache RAM", f"{telem['cache_ceiling_kb']} KB")
+            c3.metric("Trần OS MMap", f"{telem['mmap_ceiling_mb']} MB")
+            st.info(
+                "Cơ sở dữ liệu SQLite cục bộ (`.state/career_os.db`) chưa được khởi tạo. "
+                "Tệp Markdown gốc vẫn giữ nguyên 100%."
+            )
+            if st.button("⚡ Khởi tạo & Đồng bộ SQLite FTS5 Index", key="ssot_db_init_sync_btn", type="primary"):
+                db.initialize()
+                stats = db.sync_ssot_index()
+                apps_count = db.sync_filesystem_applications()
+                st.success(
+                    f"✅ Đã khởi tạo SQLite: {stats['indexed_docs']} docs, {stats['indexed_chunks']} chunks, {apps_count} hồ sơ ứng tuyển."
+                )
+                if hasattr(st, "rerun"):
+                    st.rerun()
+            return
+
+        telem = db.get_device_storage_telemetry()
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Dung lượng DB", f"{telem['db_size_kb']} KB")
+        m2.metric("Trần Cache RAM", f"{telem['cache_ceiling_kb']} KB")
+        m3.metric("Chế độ", telem["journal_mode"].upper())
+        m4.metric("Audit Chain", "VALID ✅" if telem["audit_chain_valid"] else "TAMPERED ❌")
+
+        if st.button("🔄 Đồng bộ lại SSOT -> SQL/FTS5", key="ssot_db_resync_btn"):
+            stats = db.sync_ssot_index()
+            apps_count = db.sync_filesystem_applications()
+            st.success(
+                f"✅ Đồng bộ gia tăng hoàn tất: +{stats['indexed_docs']} cập nhật, {stats['skipped_unchanged']} không đổi, +{apps_count} hồ sơ."
+            )
+
+        st.divider()
+        st.markdown("##### 👤 Chuyển đổi Hồ sơ Ứng viên (Multi-Profile Switcher)")
+        profiles = db.list_profiles()
+        active_profile = db.get_active_profile()
+        profile_options = [p["slug"] for p in profiles]
+        active_idx = profile_options.index(active_profile["slug"]) if active_profile["slug"] in profile_options else 0
+        chosen_slug = st.selectbox(
+            "Chọn hồ sơ đang hoạt động:",
+            options=profile_options,
+            index=active_idx,
+            key="ssot_db_profile_select",
+        )
+        if st.button("🔀 Chuyển Hồ Sơ Active", key="ssot_db_switch_profile_btn"):
+            try:
+                switched = db.switch_profile(chosen_slug)
+                st.success(f"✅ Đã chuyển hồ sơ hoạt động sang `{switched['slug']}` ({switched['display_name']}).")
+            except Exception as exc:
+                st.error(f"❌ Không thể chuyển hồ sơ: {exc}")
+
+        with st.expander("➕ Tạo Hồ Sơ Định Hướng Mới (Cô lập tại profiles/<slug>/)", expanded=False):
+            new_slug = st.text_input("Mã hồ sơ (slug):", placeholder="vd: quant_track", key="ssot_db_new_profile_slug")
+            new_name = st.text_input("Tên hiển thị:", placeholder="vd: Quant Finance Profile", key="ssot_db_new_profile_name")
+            new_track = st.text_input("Hướng nghề nghiệp:", placeholder="vd: Quantitative Analyst", key="ssot_db_new_profile_track")
+            if st.button("➕ Tạo Hồ Sơ Mới", key="ssot_db_create_profile_btn"):
+                try:
+                    created = db.create_profile(
+                        slug=new_slug.strip(),
+                        display_name=new_name.strip() or new_slug.strip(),
+                        target_track=new_track.strip(),
+                    )
+                    db.sync_ssot_index(profile_id=created["id"])
+                    st.success(f"✅ Đã tạo hồ sơ mới `{created['slug']}` tại `{created['rel_root']}/`.")
+                except Exception as exc:
+                    st.error(f"❌ Lỗi tạo hồ sơ: {exc}")
+
+        st.divider()
+        st.markdown("##### 🔎 Tìm kiếm Bullet điểm có Neo số liệu (FTS5 BM25)")
+        fts_query = st.text_input(
+            "Nhập từ khóa kỹ năng / JD (vd: Python reconciliation):",
+            key="ssot_db_fts_query",
+        )
+        if fts_query.strip():
+            hits = db.query_ssot_chunks(fts_query.strip(), limit=10)
+            if not hits:
+                st.info("Không tìm thấy bullet điểm phù hợp.")
+            else:
+                for h in hits:
+                    nums = ", ".join(h["verified_numbers"]) or "Không có"
+                    st.markdown(f"- **`{h['entity_key']}`** (`{h['rel_path']}`): {h['content_text']} *(Số liệu neo: `{nums}`)*")
+
     # -------------------------------------------------------------------------
     # MASTER RENDER
     # -------------------------------------------------------------------------
@@ -667,12 +766,13 @@ class SSOTTabController:
         st.divider()
 
         # Modern Categorized Form Hub
-        subtab_prof, subtab_exp, subtab_proj, subtab_raw, subtab_backup = st.tabs([
+        subtab_prof, subtab_exp, subtab_proj, subtab_raw, subtab_backup, subtab_db = st.tabs([
             "👤 Hồ Sơ Cốt Lõi (Core Profile)",
             "🏢 Kinh Nghiệm (Experience)",
             "💻 Dự Án (Projects)",
             "📄 Chế Độ Chuyên Gia (Raw Markdown)",
             "📦 Sao Lưu & Khôi Phục",
+            "🗄️ Đa Hồ Sơ & SQLite Engine",
         ])
 
         with subtab_prof:
@@ -689,6 +789,9 @@ class SSOTTabController:
 
         with subtab_backup:
             self._render_backup_restore_tab()
+
+        with subtab_db:
+            self._render_database_profiles_tab()
 
 
 def render_ssot_tab() -> None:

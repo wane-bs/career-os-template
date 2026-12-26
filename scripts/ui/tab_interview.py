@@ -796,6 +796,22 @@ class InterviewTabController:
         if st.button("💾 Lưu ghi chú (Save Notes)", key="iv_save_notes_btn", type="primary"):
             success = self.notes_mgr.save_notes(selected_app_dir, notes_input)
             if success:
+                # Mirror STAR interview notes into SQLite memories table when DB is initialized
+                try:
+                    try:
+                        from scripts.core.database import CareerOSDatabase
+                    except ImportError:
+                        from core.database import CareerOSDatabase
+                    db = CareerOSDatabase(self.project_root)
+                    if db.is_initialized():
+                        db.save_memory(
+                            memory_type="star_note",
+                            title=f"Interview Notes: {selected_app_name}",
+                            content_text=notes_input,
+                            tags=["interview", selected_app_name],
+                        )
+                except Exception:
+                    pass
                 st.success(f"✅ Đã lưu ghi chú phỏng vấn vào '{selected_app_name}/interview_notes.md' thành công!")
             else:
                 st.error("❌ Không thể lưu ghi chú vào tệp. Vui lòng kiểm tra quyền truy cập thư mục.")
