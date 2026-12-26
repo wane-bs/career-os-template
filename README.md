@@ -66,6 +66,7 @@ flowchart TD
         GATEWAY --> MODE_BYOK["1. Direct API (BYOK)<br/>Google ADK LlmAgent & Lifecycle Callbacks"]
         GATEWAY --> MODE_MCP["2. Local FastMCP Server (scripts/core/mcp_server.py)<br/>4 Tools: get_ssot_context, submit_tailored_payload,<br/>run_sentinel_audit, compile_cv_pdf"]
         GATEWAY --> MODE_BRIDGE["3. Zero-API Prompt Bridge<br/>S0 Signed JWT + PII-Masked Clipboard Prompt"]
+        GATEWAY --> MODE_GEMINI_IMPORT["4. Gemini Web Import Code<br/>Read-Only Repo Snapshot + S0 JWT + 4 Task Contracts"]
         
         REACT["ReAct Engine (scripts/react_update_engine.py)<br/>Thought &rarr; Action &rarr; Observation"]
         VAULT <--> GATEWAY
@@ -320,10 +321,11 @@ Cùng một tệp thực thi duy nhất hỗ trợ 4 chế độ vận hành:
 - **Đường dẫn tùy biến**: Chỉ định qua biến môi trường `CAREER_OS_HOME`.
 - **An toàn khi nâng cấp & gỡ cài đặt**: Khi cài đặt bản mới hoặc gỡ cài đặt app qua Control Panel, thư mục `CareerOS_Workspace` chứa toàn bộ hồ sơ SSOT (`metadata/`) và CV cá nhân **tuyệt đối không bị xóa**.
 
-### 5. Cấu Hình 3 AI Mode Trong Ứng Dụng
+### 5. Cấu Hình 4 AI Mode Trong Ứng Dụng
 1. **Zero-API Prompt Bridge (Stage Token)**: Hoàn toàn miễn phí, không cần API key. Ứng dụng phát hành mã Stage JWT (S0) kèm prompt có cấu trúc để dán vào bất kỳ Web AI nào (ChatGPT, Claude, Gemini, DeepSeek). Dán JSON trả về để xác thực và chuyển tiếp sang S3.
-2. **Direct Gemini / OpenAI API (BYOK)**: Sử dụng API key cá nhân, lưu trữ an toàn trong OS Credential Manager (keyring) với RAM fallback. Tuyệt đối không ghi key ra file hay `.env`.
-3. **Local FastMCP Server**: Kết nối 1-click với Claude Desktop hoặc Cursor qua giao thức FastMCP `stdio`.
+2. **Gemini Web `Import code` (Codebase-Aware Zero-API)**: Dành cho người dùng đính kèm trực tiếp repo/thư mục mã nguồn vào Gemini Web qua **`+` $\to$ `More uploads` $\to$ `<> Import code`** (xem [`.agents/protocols/gemini_web_import_code_protocol.md`](.agents/protocols/gemini_web_import_code_protocol.md)). Hỗ trợ handshake `BOOT_GEMINI_WEB_IMPORT`, 4 hợp đồng tác vụ chuẩn hóa (`GW_TASK_*`), `DELTA_SYNC` và xác thực mật mã `S0` $\to$ `S3` cục bộ.
+3. **Direct Gemini / OpenAI API (BYOK)**: Sử dụng API key cá nhân, lưu trữ an toàn trong OS Credential Manager (keyring) với RAM fallback. Tuyệt đối không ghi key ra file hay `.env`.
+4. **Local FastMCP Server**: Kết nối 1-click với Claude Desktop hoặc Cursor qua giao thức FastMCP `stdio`.
 
 ### 6. Kết Nối MCP Server 1-Click (Claude Desktop / Cursor)
 Thêm cấu hình sau vào `claude_desktop_config.json`:
@@ -370,8 +372,9 @@ career-os/
 │   │   └── applications_filter.json   # Bộ lọc O(1) bỏ qua hồ sơ không active
 │   ├── protocols/                     # Thư viện giao thức chuẩn hóa
 │   │   ├── canned_responses.json      # Schema nạp động cho script Python
-│   │   ├── canned_responses.md        # 5 Mẫu trả lời tự động chuẩn hóa & FastMCP confirmations
-│   │   └── tool_routing_matrix.md     # Ma trận điều phối kỹ năng, FastMCP & 3 AI Modes
+│   │   ├── canned_responses.md        # Các mẫu trả lời tự động chuẩn hóa & FastMCP/Gemini Web confirmations
+│   │   ├── gemini_web_import_code_protocol.md # Giao thức giao tiếp Gemini Web 'Import code' (Codebase-Aware)
+│   │   └── tool_routing_matrix.md     # Ma trận điều phối kỹ năng, FastMCP & 4 AI Modes
 │   └── workflows/
 │       ├── career_tracking_workflow.md        # Lộ trình LIA & Git Tagging
 │       ├── cv_tailor_workflow.md              # Quy trình tùy biến CV qua payload & Stage Tokens

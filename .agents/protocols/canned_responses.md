@@ -181,3 +181,28 @@ $$\text{Data Ingestion (APIs)} \longrightarrow \text{Processing and Normalizatio
 
 👉 **Khuyến Nghị Bước Kế Tiếp**: Gửi phản hồi JSON-RPC tới desktop client `{desktop_client}` (Claude Desktop / Cursor) và tiếp tục chu trình tiếp theo.
 ```
+
+---
+
+## 8. Mẫu 8: `CANNED_GEMINI_WEB_HANDSHAKE` (Xác Nhận Kết Nối Gemini Web `Import code`)
+
+```markdown
+### 🌐 XÁC NHẬN KẾT NỐI GEMINI WEB `IMPORT CODE` (CODEBASE-AWARE GATEWAY)
+
+- **Chế Độ Vận Hành (AI Mode)**: `GEMINI_WEB_IMPORT` (Read-Only Snapshot, Zero-API)
+- **Giao Thức Tham Chiếu**: `.agents/protocols/gemini_web_import_code_protocol.md`
+- **Trạng Thái Sẵn Sàng**: `READY_FOR_GW_TASKS`
+
+#### 📂 Danh Mục Ngữ Cảnh Đã Nạp Từ Kho Mã Nguồn (Codebase Manifest):
+- **Tier 1 Core Anchors**: `{core_anchors_loaded}` (`metadata/core/GROUND_TRUTH*`, `profile*`, `skills*`)
+- **Tier 2 Portfolio Entities**: `{portfolio_entity_ids}` (Experiences, Projects, Credentials)
+- **Tier 3 Active Applications**: `{active_applications}` (`metadata/applications/active/`)
+- **Vùng Cấm Đã Cô Lập (Dead Zone Excluded)**: `metadata/archive/`, `dist/`, `.git/`, `.env*`
+
+#### 🛡️ Rào Chắn Đã Kích Hoạt Từ `template.config.json`:
+- **Giới hạn độ dài Bullet**: $\le$ `{max_char_per_bullet}` ký tự | **Tối đa**: `{max_bullets_per_entry}` bullets/mục.
+- **Số thuật ngữ cấm đã nạp**: `{forbidden_terms_count}` quy tắc.
+- **Cam Kết Thực Thi**: Không sửa trực tiếp `.tex`, không bịa đặt số liệu ($\text{Nums}(y) \subseteq \text{Nums}(\text{SSOT})$), luôn xuất JSON / YAML-MD chuẩn kèm lệnh kiểm định cục bộ.
+
+👉 **Khuyến Nghị Bước Kế Tiếp**: Gửi một trong 4 hợp đồng tác vụ (`GW_TASK_TAILOR_CV`, `GW_TASK_UPDATE_SSOT`, `GW_TASK_AUDIT_REVIEW`, `GW_TASK_INTERVIEW_PREP`) hoặc gói `DELTA_SYNC` khi mã nguồn cục bộ thay đổi.
+```

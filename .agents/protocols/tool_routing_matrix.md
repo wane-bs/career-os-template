@@ -21,10 +21,11 @@ flowchart TD
         T3 -->|prev_jti| T4
     end
 
-    subgraph AI_Modes["3 AI Provider Gateways (scripts/core/adk_orchestrator.py)"]
+    subgraph AI_Modes["4 AI Provider Gateways (scripts/core/adk_orchestrator.py)"]
         M_BYOK["1. Direct API (BYOK)<br/>Google ADK LlmAgent / LoopAgent"]
         M_MCP["2. Local FastMCP Server<br/>stdio Transport for Desktop Clients"]
         M_BRIDGE["3. Zero-API Prompt Bridge<br/>S0 JWT + PII Masked Prompt Bundle"]
+        M_GEMINI_IMPORT["4. Gemini Web Import Code<br/>Codebase-Aware Read-Only Snapshot + S0 JWT"]
     end
 
     subgraph Launcher_Modes["Launcher Operational Modes (launcher.py)"]
@@ -55,6 +56,7 @@ flowchart TD
 | **`MCP_SUBMIT_PAYLOAD`** | `cv-generator` | `FastMCP: submit_tailored_payload` | `LaTeXSafeAdapter`, `TailorEngine` | Xác thực token S0/S1, kiểm tra anti-traversal, xuất LaTeX sang `dist/aux/`, phát hành S2. |
 | **`MCP_AUDIT_SENTINELS`** | `core-test` | `FastMCP: run_sentinel_audit` | `SSOTSentinel`, `CVRulesSentinel` | Xác thực token S2, kiểm tra 0 vi phạm SSOT và liên kết CV, phát hành S3. |
 | **`MCP_COMPILE_PDF`** | (LaTeX Engine) | `FastMCP: compile_cv_pdf` | `scripts/compile_cv.py`, `pdfinfo` | Xác thực token S3, kiểm tra anti-traversal, biên dịch PDF 1 trang strict, phát hành S4_COMPLETE. |
+| **`GEMINI_WEB_IMPORT_CODE`** | `cv-ssot`, `cv-generator`, `job-application-architect` | (Zero-API — Gemini Web `<> Import code`) | `AIProviderGateway.generate_gemini_web_import_package`, `verify_and_advance_bridge`, `scripts/validate_ssot.py`, `scripts/compile_cv.py` | Handshake `BOOT_GEMINI_WEB_IMPORT`, loại trừ `metadata/archive/` & `.env`, mask PII JD, xác thực S0 $\to$ S2 $\to$ S3 cục bộ. |
 
 ---
 
@@ -71,6 +73,11 @@ flowchart TD
    - Hoàn toàn miễn phí, không yêu cầu API key.
    - `generate_bridge_package`: Sinh mã S0 JWT kèm prompt đã mask PII để dán vào Web AI (Claude/ChatGPT/Gemini Web).
    - `verify_and_advance_bridge`: Dán JSON phản hồi để xác thực token S0, phục hồi PII, kiểm toán SSOT và chuyển tiếp sang token S3.
+4. **`AIMode.GEMINI_WEB_IMPORT` (Gemini Web `<> Import code` Codebase-Aware Protocol)**:
+   - Dành riêng cho quy trình đính kèm trực tiếp kho mã nguồn vào Gemini Web qua **`+` $\to$ `More uploads` $\to$ `<> Import code`** (xem đặc tả chi tiết tại `.agents/protocols/gemini_web_import_code_protocol.md`).
+   - `generate_gemini_web_import_package`: Sinh mã S0 JWT (`ai_mode="GEMINI_WEB_IMPORT"`), danh mục đường dẫn tương đối (`manifest`) và prompt gọn nhẹ (không nhồi lại toàn bộ nội dung SSOT đã import), tự động mask PII trong JD.
+   - Hỗ trợ 4 hợp đồng tác vụ chuẩn hóa (`GW_TASK_TAILOR_CV`, `GW_TASK_UPDATE_SSOT`, `GW_TASK_AUDIT_REVIEW`, `GW_TASK_INTERVIEW_PREP`) cùng cơ chế đồng bộ thay đổi `DELTA_SYNC`.
+   - `verify_and_advance_bridge`: Xác thực JSON trả về từ Gemini Web, bảo toàn `ai_mode="GEMINI_WEB_IMPORT"`, chạy kiểm toán SSOT S2 và phát hành token S3 sẵn sàng biên dịch cục bộ.
 
 ### 3.2 Stage Token Transition Hash Chain
 Mọi công cụ và gateway phải tuân thủ nghiêm ngặt chuỗi xích mật mã:

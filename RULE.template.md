@@ -37,6 +37,7 @@ career-os/
 │   ├── protocols/                     # Standardized Protocols & Schemas
 │   │   ├── canned_responses.json      # Machine-readable schema registry
 │   │   ├── canned_responses.md        # Standardized response templates & confirmations
+│   │   ├── gemini_web_import_code_protocol.md # Gemini Web 'Import code' codebase-aware protocol
 │   │   └── tool_routing_matrix.md     # DSPy Intent to Skills & FastMCP routing matrix
 │   └── workflows/
 │       ├── career_tracking_workflow.md        # LIA framework & immutable Git tagging
@@ -183,3 +184,7 @@ When updating candidate records, processing natural language input, or orchestra
    - FastMCP stdio server (`scripts/core/mcp_server.py`) exposes 4 cryptographic tools (`get_ssot_context`, `submit_tailored_payload`, `run_sentinel_audit`, `compile_cv_pdf`).
    - Standard I/O discipline: stdout is strictly reserved for JSON-RPC messages; all logging must be directed to `career_os.log` and stderr.
    - Path Traversal Guardrail: All input file paths must be validated with `_verify_path_within_root(path, workspace_dir)` to prevent directory traversal.
+8. **Gemini Web `Import code` Communication Protocol (`AIMode.GEMINI_WEB_IMPORT`)**:
+   - When referencing the repository in Gemini Web via **`+` -> `More uploads` -> `<> Import code`**, agents and users MUST follow `.agents/protocols/gemini_web_import_code_protocol.md`.
+   - Enforce read-only honesty (never claim local file edits or command execution), start with `BOOT_GEMINI_WEB_IMPORT` (`CANNED_GEMINI_WEB_HANDSHAKE`), use the 4 task contracts (`GW_TASK_TAILOR_CV`, `GW_TASK_UPDATE_SSOT`, `GW_TASK_AUDIT_REVIEW`, `GW_TASK_INTERVIEW_PREP`), and keep `metadata/archive/`, `dist/`, `.git/`, and `.env*` strictly excluded.
+   - All emitted JSON payloads MUST be validated locally via `AIProviderGateway.verify_and_advance_bridge()` or `scripts/validate_ssot.py` + `scripts/compile_cv.py` before PDF delivery.

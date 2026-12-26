@@ -324,6 +324,22 @@ Mã Stage Token là một JSON Web Token (JWT) được ký mật mã bằng thu
 - **Tính toàn vẹn nội dung (`payload_sha256`)**: Mọi thay đổi dù chỉ 1 ký tự trong payload giữa các bước sẽ làm lệch giá trị băm SHA-256 và bị hàm `verify_token` từ chối ngay lập tức.
 - **Chuỗi xích mật mã (`prev_jti`)**: Mỗi token ở giai đoạn sau (S1, S2, S3, S4) bắt buộc phải mang định danh `jti` của token giai đoạn liền trước, ngăn chặn việc bỏ qua các bước kiểm định bắt buộc.
 
+### 9.2 Giao Thức Gemini Web `Import code` (Codebase-Aware Zero-API Mode)
+
+Khi ứng viên đính kèm trực tiếp kho mã nguồn CareerOS vào **Gemini Web** qua **`+` $\to$ `More uploads` $\to$ `<> Import code`** (chọn repository GitHub hoặc thư mục mã nguồn cục bộ), hệ thống áp dụng chế độ **`AIMode.GEMINI_WEB_IMPORT`** với đặc tả đầy đủ tại [`.agents/protocols/gemini_web_import_code_protocol.md`](../.agents/protocols/gemini_web_import_code_protocol.md):
+
+1. **Vệ sinh trước khi import (Pre-Import Hygiene)**: Bảo đảm không đính kèm `.env`, secret key, `dist/`, `.git/`, và cô lập tuyệt đối `metadata/archive/`.
+2. **Bắt tay khởi tạo phiên (`BOOT_GEMINI_WEB_IMPORT`)**: Gửi prompt khởi tạo yêu cầu Gemini Web đọc `RULE.template.md`, `template.config.json`, `metadata/core/`, `metadata/portfolio/` và xác nhận bằng `CANNED_GEMINI_WEB_HANDSHAKE`.
+3. **4 Hợp đồng tác vụ chuẩn hóa**:
+   - `GW_TASK_TAILOR_CV`: Tham chiếu trực tiếp SSOT từ code đã import (không cần dán toàn bộ markdown vào chat), xuất `tailored_payload.json` kèm kiểm tra $\text{Nums}(y) \subseteq \text{Nums}(\text{SSOT})$.
+   - `GW_TASK_UPDATE_SSOT`: Thực thi vòng ReAct 4 bước, xuất file Markdown YAML frontmatter đầy đủ + mẫu `CANNED_*_CONFIRMATION`.
+   - `GW_TASK_AUDIT_REVIEW`: Rà soát tĩnh tính nhất quán SSOT, ATS gap và rủi ro tràn trang.
+   - `GW_TASK_INTERVIEW_PREP`: Sinh bộ câu hỏi STAR & Technical Drills neo chặt theo số liệu đã xác thực.
+4. **Kiểm định mật mã cục bộ & Đồng bộ Snapshot**:
+   - Dùng `AIProviderGateway.generate_gemini_web_import_package()` để tạo gói prompt gọn nhẹ kèm token `S0` (`ai_mode="GEMINI_WEB_IMPORT"`) và danh mục file tương đối (`manifest`).
+   - Dán JSON phản hồi từ Gemini Web vào `verify_and_advance_bridge()` để thẩm định S2 và chuyển sang S3 biên dịch PDF 1 trang.
+   - Khi thay đổi 1–2 file cục bộ, gửi khối `DELTA_SYNC` trong cùng phiên chat; khi thay đổi lớn ($\ge 3$ file), import lại qua `<> Import code`.
+
 ---
 
 ## 10. Compliant Secret Vault & Keyring Troubleshooting

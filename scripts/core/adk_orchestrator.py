@@ -42,6 +42,7 @@ class AIMode:
     BYOK = "BYOK"
     MCP = "MCP"
     BRIDGE = "BRIDGE"
+    GEMINI_WEB_IMPORT = "GEMINI_WEB_IMPORT"
 
 
 class ADKWorkflowAdapter:
@@ -299,6 +300,7 @@ class AIProviderGateway:
     1. BYOK: Native Google ADK (LlmAgent / LoopAgent) with secure OS Keyring credentials.
     2. MCP: Standalone tool execution for external MCP clients.
     3. BRIDGE: Zero-API Prompt Bridge generating cryptographic S0 JWT packages and S2->S3 verification.
+    4. GEMINI_WEB_IMPORT: Codebase-aware Zero-API protocol for Gemini Web 'More uploads -> Import code'.
     """
 
     def __init__(
@@ -433,6 +435,154 @@ class AIProviderGateway:
             "instructions": "Copy 'prompt' to your external LLM. Submit the resulting JSON to verify_and_advance_bridge().",
         }
 
+    def _collect_import_code_manifest(self) -> Dict[str, List[str]]:
+        """
+        Collects sanitized relative workspace paths for Gemini Web 'Import code' grounding.
+        Strictly excludes forbidden zones (metadata/archive, dist, .git, .env*).
+        """
+        excluded_parts = {"archive", "archived", "dist", ".git", ".venv", "__pycache__"}
+
+        def _scan_rel_paths(rel_dir: str, pattern: str = "*.md") -> List[str]:
+            base = self.workspace_dir / rel_dir
+            if not base.exists():
+                return []
+            found: List[str] = []
+            for p in sorted(base.rglob(pattern)):
+                if not p.is_file():
+                    continue
+                if p.name.startswith(".env"):
+                    continue
+                rel = p.relative_to(self.workspace_dir)
+                if any(part in excluded_parts for part in rel.parts):
+                    continue
+                found.append(rel.as_posix())
+            return found
+
+        manifest: Dict[str, List[str]] = {
+            "core_anchors": [
+                p for p in _scan_rel_paths("metadata/core", "*.md") if not p.endswith("/AGENTS.md")
+            ],
+            "portfolio_entities": [
+                p for p in _scan_rel_paths("metadata/portfolio", "*.md") if not p.endswith("/AGENTS.md")
+            ],
+            "career_roadmap": [
+                p for p in _scan_rel_paths("metadata/career_roadmap", "*.md") if not p.endswith("/AGENTS.md")
+            ],
+            "active_applications": [
+                p for p in _scan_rel_paths("metadata/applications/active", "*.md")
+                if not p.endswith("/AGENTS.md")
+            ],
+            "protocols": _scan_rel_paths(".agents/protocols", "*"),
+            "cv_templates": _scan_rel_paths("cv", "*.tex"),
+        }
+        if (self.workspace_dir / "template.config.json").exists():
+            manifest["config"] = ["template.config.json"]
+        else:
+            manifest["config"] = []
+        return manifest
+
+    def generate_gemini_web_import_package(
+        self,
+        run_id: str,
+        job_description: str,
+        task_type: str = "GW_TASK_TAILOR_CV",
+        role_slug: str = "sample_role",
+        company: str = "TargetCompany",
+        role_title: str = "Target Role",
+    ) -> Dict[str, Any]:
+        """
+        Generates a compact, codebase-aware prompt package for Gemini Web 'More uploads -> Import code'.
+        Unlike full BRIDGE mode, SSOT markdown contents are NOT duplicated in the prompt because
+        Gemini Web reads them directly from the imported repository snapshot.
+        """
+        allowed_tasks = {
+            "GW_TASK_TAILOR_CV",
+            "GW_TASK_UPDATE_SSOT",
+            "GW_TASK_AUDIT_REVIEW",
+            "GW_TASK_INTERVIEW_PREP",
+        }
+        if task_type not in allowed_tasks:
+            raise ValueError(
+                f"Unsupported Gemini Web Import task_type '{task_type}'. "
+                f"Expected one of: {sorted(allowed_tasks)}"
+            )
+
+        manifest = self._collect_import_code_manifest()
+        masked_jd_str = self.vault.mask_pii_payload(job_description)
+        jd_sha256 = hashlib.sha256(job_description.encode("utf-8")).hexdigest()
+
+        payload_bytes = json.dumps(
+            {
+                "run_id": run_id,
+                "stage": "S0",
+                "task_type": task_type,
+                "role_slug": role_slug,
+                "jd_sha": jd_sha256,
+            },
+            sort_keys=True,
+        ).encode("utf-8")
+
+        s0_jwt = self.token_mgr.issue_token(
+            run_id=run_id,
+            stage="S0",
+            payload_bytes=payload_bytes,
+            ai_mode=AIMode.GEMINI_WEB_IMPORT,
+        )
+
+        referenced_paths = (
+            manifest["config"]
+            + manifest["core_anchors"]
+            + manifest["portfolio_entities"]
+            + manifest["protocols"]
+        )
+        manifest_block = "\n".join(f"- {path}" for path in referenced_paths) or "- (inspect metadata/core/ and metadata/portfolio/)"
+
+        handshake_prompt = (
+            "[PROTOCOL: BOOT_GEMINI_WEB_IMPORT | CareerOS v2.1]\n"
+            "Read RULE.template.md (or RULE.md), template.config.json, and "
+            ".agents/protocols/gemini_web_import_code_protocol.md from the imported codebase.\n"
+            "Strictly EXCLUDE metadata/archive/, dist/, .git/, and .env*.\n"
+            "Reply with CANNED_GEMINI_WEB_HANDSHAKE listing loaded SSOT anchors, entity IDs, and guardrails."
+        )
+
+        prompt_body = (
+            f"[PROTOCOL: {task_type} | CareerOS v2.1 | AI_MODE: {AIMode.GEMINI_WEB_IMPORT}]\n"
+            f"run_id: {run_id}\n"
+            f"stage_token_s0: {s0_jwt}\n"
+            f"target_company: {company}\n"
+            f"target_role: {role_title}\n"
+            f"target_application_dir: metadata/applications/active/{role_slug}/\n\n"
+            "=== IMPORTED CODEBASE REFERENCES (READ DIRECTLY FROM ATTACHED REPO) ===\n"
+            f"{manifest_block}\n\n"
+            "=== STRICT CONSTRAINTS ===\n"
+            "1. Read-only mode: do NOT claim local file edits or command execution.\n"
+            "2. Zero Direct LaTeX Edits: emit structured JSON payload only (never rewrite cv/*.tex).\n"
+            "3. Numerical Grounding Invariant: Nums(output) subset of verified_numbers in metadata/portfolio/.\n"
+            "4. Enforce template.config.json limits (<= 160 chars/bullet, <= 4 bullets/entry, 0 forbidden terms).\n"
+            "5. Ignore metadata/archive/ and dist/ completely.\n\n"
+            f"=== JOB DESCRIPTION / INPUT ===\n{masked_jd_str}\n\n"
+            "Return strictly valid JSON format:\n"
+            "{\n  \"tailored_bullets\": [\n    {\n      \"id\": \"b1\",\n      \"source_entity_id\": \"exp_sample_01\",\n"
+            "      \"text\": \"Bullet text using only verified numbers from imported SSOT\",\n      \"keywords\": [\"keyword1\"]\n    }\n  ]\n}"
+        )
+
+        return {
+            "run_id": run_id,
+            "ai_mode": AIMode.GEMINI_WEB_IMPORT,
+            "task_type": task_type,
+            "stage": "S0",
+            "stage_token": s0_jwt,
+            "manifest": manifest,
+            "handshake_prompt": handshake_prompt,
+            "prompt": prompt_body,
+            "protocol_doc": ".agents/protocols/gemini_web_import_code_protocol.md",
+            "instructions": (
+                "1) Attach your CareerOS repo in Gemini Web via (+) -> More uploads -> Import code. "
+                "2) Send 'handshake_prompt' (Turn 1), then paste 'prompt'. "
+                "3) Pass the resulting JSON to verify_and_advance_bridge()."
+            ),
+        }
+
     def verify_and_advance_bridge(
         self,
         bridge_output_json: Union[str, Dict[str, Any]],
@@ -473,19 +623,21 @@ class AIProviderGateway:
                 "errors": tailor_res.get("errors", ["Failed tailor pipeline audit."]),
             }
 
-        # 3. Advance to S3 (Ready to Compile)
+        # 3. Advance to S3 (Ready to Compile), preserving originating AI mode
+        resolved_ai_mode = claims.get("ai_mode", AIMode.BRIDGE)
         payload_bytes = json.dumps(restored_payload, sort_keys=True).encode("utf-8")
         s3_token = self.token_mgr.issue_token(
             run_id=run_id,
             stage="S3",
             payload_bytes=payload_bytes,
-            ai_mode=AIMode.BRIDGE,
+            ai_mode=resolved_ai_mode,
             prev_jti=prev_jti,
         )
 
         return {
             "success": True,
             "stage": "S3",
+            "ai_mode": resolved_ai_mode,
             "stage_token": s3_token,
             "message": "Bridge payload verified against SSOT; advanced to Stage S3 (Compilation Ready).",
         }

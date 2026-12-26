@@ -371,6 +371,63 @@ class TestADKOrchestratorAndMCP(unittest.TestCase):
         claims = self.gateway.token_mgr.verify_token(adv_res["stage_token"], expected_stage="S3")
         self.assertEqual(claims["stage"], "S3")
 
+    def test_gemini_web_import_package_generation_and_roundtrip(self):
+        """Assert GEMINI_WEB_IMPORT generates codebase-aware S0 package, masks PII, and preserves ai_mode on S3."""
+        gw = AIProviderGateway(mode=AIMode.GEMINI_WEB_IMPORT, vault=self.vault, workspace_dir=TEMPLATE_ROOT)
+        jd_with_pii = "Contact recruiter@example.com or +1 (555) 019-2834 for Quantitative Developer role."
+
+        pkg = gw.generate_gemini_web_import_package(
+            run_id="run-gemini-import-01",
+            job_description=jd_with_pii,
+            task_type="GW_TASK_TAILOR_CV",
+            role_slug="sample_role",
+            company="QuantFirm",
+            role_title="Quantitative Developer",
+        )
+        self.assertEqual(pkg["ai_mode"], AIMode.GEMINI_WEB_IMPORT)
+        self.assertEqual(pkg["stage"], "S0")
+        self.assertEqual(pkg["task_type"], "GW_TASK_TAILOR_CV")
+        self.assertIn("BOOT_GEMINI_WEB_IMPORT", pkg["handshake_prompt"])
+        self.assertIn("GW_TASK_TAILOR_CV", pkg["prompt"])
+        self.assertNotIn("recruiter@example.com", pkg["prompt"])
+        self.assertNotIn("+1 (555) 019-2834", pkg["prompt"])
+        self.assertIn("template.config.json", pkg["manifest"]["config"])
+        # Ensure forbidden zones and absolute paths never enter the manifest
+        all_manifest_paths = [p for paths in pkg["manifest"].values() for p in paths]
+        for rel_path in all_manifest_paths:
+            self.assertFalse(rel_path.startswith("/"), f"Absolute path leaked in manifest: {rel_path}")
+            self.assertNotIn("archive", rel_path.lower())
+            self.assertNotIn(".env", rel_path.lower())
+
+        # Verify S0 claims
+        s0_claims = gw.token_mgr.verify_token(pkg["stage_token"], expected_stage="S0")
+        self.assertEqual(s0_claims["ai_mode"], AIMode.GEMINI_WEB_IMPORT)
+
+        # Round-trip advance through verify_and_advance_bridge preserving ai_mode
+        gemini_output = {
+            "tailored_bullets": [
+                {
+                    "id": "b1",
+                    "source_entity_id": "exp_sample_01",
+                    "text": "Automated data ingestion reducing processing time by 45% across 15 pipelines.",
+                    "keywords": ["Python"],
+                }
+            ]
+        }
+        adv_res = gw.verify_and_advance_bridge(gemini_output, pkg["stage_token"])
+        self.assertTrue(adv_res.get("success"), f"Gemini Web Import advancement failed: {adv_res}")
+        self.assertEqual(adv_res.get("stage"), "S3")
+        self.assertEqual(adv_res.get("ai_mode"), AIMode.GEMINI_WEB_IMPORT)
+
+        s3_claims = gw.token_mgr.verify_token(adv_res["stage_token"], expected_stage="S3")
+        self.assertEqual(s3_claims["ai_mode"], AIMode.GEMINI_WEB_IMPORT)
+
+    def test_gemini_web_import_rejects_invalid_task_type(self):
+        """Assert generate_gemini_web_import_package rejects unsupported task types."""
+        gw = AIProviderGateway(mode=AIMode.GEMINI_WEB_IMPORT, vault=self.vault, workspace_dir=TEMPLATE_ROOT)
+        with self.assertRaises(ValueError):
+            gw.generate_gemini_web_import_package("run-invalid", "JD text", task_type="INVALID_TASK")
+
     def test_build_adk_agent_modes(self):
         """Assert AIProviderGateway builds ADK LlmAgent and LoopAgent."""
         self.vault.set_secret("GEMINI_API_KEY", "mock_key")
