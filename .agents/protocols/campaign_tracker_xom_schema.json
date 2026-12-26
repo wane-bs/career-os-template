@@ -1,0 +1,198 @@
+{
+  "schema_version": "1.0.0",
+  "template_codename": "theme_xom_campaign_analytics",
+  "description": "Anonymized multi-JD campaign tracking, priority scoring, SLA radar, 4-round interview funnel diagnostics, and keyword conversion ROI schema.",
+  "controlled_vocabularies": {
+    "level_groups": [
+      "junior",
+      "middle",
+      "senior",
+      "lead",
+      "fullstack"
+    ],
+    "work_modes": [
+      "onsite",
+      "hybrid",
+      "remote"
+    ],
+    "application_sources": [
+      "linkedin",
+      "topcv",
+      "vietnamworks",
+      "itviec",
+      "careerbuilder",
+      "company_website",
+      "referral",
+      "headhunter",
+      "other"
+    ],
+    "domains": [
+      "E-commerce",
+      "Fintech",
+      "Banking & Finance",
+      "Software & IT Services",
+      "Mobility & SuperApp",
+      "Gaming & Digital Media",
+      "SaaS & Enterprise",
+      "Retail & FMCG",
+      "Other"
+    ],
+    "custom_cv_statuses": [
+      "not_created",
+      "drafting",
+      "ready_to_send",
+      "sent"
+    ],
+    "ats_check_statuses": [
+      "not_checked",
+      "passed",
+      "needs_revision"
+    ],
+    "open_statuses": [
+      "preparing_cv",
+      "cv_submitted",
+      "waiting_response",
+      "interviewing",
+      "offer_received",
+      "negotiating"
+    ],
+    "closed_statuses": [
+      "rejected",
+      "withdrawn",
+      "closed_expired",
+      "offer_accepted",
+      "offer_declined",
+      "ghosted"
+    ],
+    "round_results": [
+      "not_started",
+      "pending_schedule",
+      "pending_result",
+      "passed",
+      "failed",
+      "cancelled"
+    ],
+    "final_decisions": [
+      "not_applicable",
+      "considering",
+      "accepted",
+      "declined"
+    ],
+    "rejection_reasons": [
+      "none",
+      "jd_mismatch",
+      "technical_skills",
+      "culture_fit",
+      "salary_mismatch",
+      "ghosted",
+      "role_closed",
+      "other"
+    ],
+    "followup_channels": [
+      "online_video_call",
+      "online_live_coding",
+      "email",
+      "linkedin",
+      "phone",
+      "onsite",
+      "other"
+    ]
+  },
+  "priority_scoring": {
+    "stage_weights": {
+      "offer": 35,
+      "offer_received": 35,
+      "negotiating": 35,
+      "round_4": 30,
+      "round_3": 25,
+      "round_2": 20,
+      "round_1": 15,
+      "preparing_cv": 12,
+      "cv_submitted": 10,
+      "waiting_response": 10,
+      "closed": 0
+    },
+    "urgency_weights": {
+      "overdue_or_today_max_days": 0,
+      "overdue_or_today_points": 25,
+      "short_window_max_days": 3,
+      "short_window_points": 20,
+      "week_window_max_days": 7,
+      "week_window_points": 12,
+      "default_points": 5
+    },
+    "interest_multiplier": 4,
+    "jd_match_multiplier": 4,
+    "tier_thresholds": {
+      "p0": 80,
+      "p1": 60,
+      "p2": 40,
+      "p3": 0
+    }
+  },
+  "sla_thresholds": {
+    "due_soon_days": 2,
+    "hr_followup_days": 7,
+    "hr_ghosted_days": 14,
+    "offer_expiring_days": 7,
+    "weekly_window_days": 7,
+    "top_priority_queue_limit": 16
+  },
+  "longitudinal_maintenance": {
+    "optimize_every_n_revisions": 25,
+    "wal_checkpoint_mode": "TRUNCATE",
+    "incremental_vacuum_pages": 32
+  },
+  "field_mapping_summary": {
+    "core_application_fields": [
+      "app_code",
+      "company",
+      "role_title",
+      "level_group",
+      "work_mode",
+      "location",
+      "domain",
+      "salary_min",
+      "salary_max",
+      "application_source",
+      "hr_contact_alias"
+    ],
+    "cv_versioning_fields": [
+      "jd_saved_date",
+      "application_deadline",
+      "custom_cv_status",
+      "ats_check_status",
+      "compiled_ssot_revision",
+      "cv_submitted_date"
+    ],
+    "tracking_sla_fields": [
+      "campaign_status",
+      "current_round",
+      "next_action",
+      "action_due_date",
+      "next_step_alert",
+      "interest_level",
+      "jd_match_score",
+      "priority_score",
+      "priority_tier",
+      "last_touchpoint_date",
+      "days_waiting",
+      "hr_response_status"
+    ],
+    "interview_round_fields": [
+      "round_number",
+      "interview_date",
+      "format_interviewer",
+      "result",
+      "notes"
+    ],
+    "outcome_fields": [
+      "has_offer",
+      "offer_package_text",
+      "offer_deadline",
+      "final_decision",
+      "rejection_reason",
+      "jd_keywords_json"
+    ]
+  }
+}

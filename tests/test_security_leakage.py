@@ -198,6 +198,8 @@ class TestSecurityLeakage(unittest.TestCase):
             "adk_orchestrator.py",
             "mcp_server.py",
             "database.py",
+            "human_writer.py",
+            "campaign_tracker.py",
         ]
         for mod in required_modules:
             self.assertTrue((core_dir / mod).exists(), f"scripts/core/{mod} must exist")

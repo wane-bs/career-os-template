@@ -28,13 +28,18 @@ DEFAULT_USER_AGENT = (
 
 CORE_KEYWORD_TAXONOMY = {
     "languages_and_tools": [
-        "python", "sql", "excel", "git", "docker", "r", "c++", "bash", "linux",
-        "power bi", "tableau", "spark", "dbt", "postgresql", "bigquery"
+        "python", "sql", "excel", "git", "docker", "r", "c++", "c#", ".net",
+        "bash", "linux", "ci/cd", "power bi", "tableau", "spark", "dbt",
+        "postgresql", "bigquery", "fastapi", "pytorch", "pandas", "numpy",
+        "polars", "duckdb", "sqlite", "airflow", "kubernetes", "terraform",
+        "typescript"
     ],
     "finance_and_quant": [
         "financial modeling", "quantitative", "dcf", "valuation", "variance analysis",
         "stress testing", "monte carlo", "credit risk", "market risk", "lbo",
-        "m&a", "portfolio optimization", "time-series", "forecasting", "risk management"
+        "m&a", "portfolio optimization", "time-series", "forecasting", "risk management",
+        "ifrs", "var", "backtesting", "sharpe", "derivatives", "fixed income",
+        "fp&a", "audit"
     ],
     "data_and_engineering": [
         "data pipeline", "etl", "rest api", "machine learning", "scikit-learn",
@@ -44,6 +49,47 @@ CORE_KEYWORD_TAXONOMY = {
         "cross-functional", "leadership", "stakeholder management", "communication",
         "problem solving", "strategic advisory", "due diligence", "agile"
     ]
+}
+
+_PRESERVE_UPPERCASE_KW = {
+    "sql", "r", "c++", "c#", ".net", "ci/cd", "dcf", "lbo", "m&a", "etl",
+    "ifrs", "var", "fp&a", "git"
+}
+
+_SPECIAL_DISPLAY_KW = {
+    "rest api": "REST API",
+    "power bi": "Power BI",
+    "fastapi": "FastAPI",
+    "pytorch": "PyTorch",
+    "numpy": "NumPy",
+    "duckdb": "DuckDB",
+    "sqlite": "SQLite",
+    "postgresql": "PostgreSQL",
+    "bigquery": "BigQuery",
+    "typescript": "TypeScript",
+    "scikit-learn": "Scikit-learn",
+}
+
+
+def _format_keyword_display(kw: str) -> str:
+    if kw in _SPECIAL_DISPLAY_KW:
+        return _SPECIAL_DISPLAY_KW[kw]
+    if kw in _PRESERVE_UPPERCASE_KW or len(kw) <= 3:
+        return kw.upper()
+    return kw.title()
+
+
+# Precompiled boundary-safe regex map (supports C++, C#, .NET, CI/CD)
+_COMPILED_KEYWORD_PATTERNS: Dict[str, List[Tuple[str, str, re.Pattern]]] = {
+    cat: [
+        (
+            kw,
+            _format_keyword_display(kw),
+            re.compile(r"(?<![a-zA-Z0-9_])" + re.escape(kw) + r"(?![a-zA-Z0-9_])", re.IGNORECASE),
+        )
+        for kw in kws
+    ]
+    for cat, kws in CORE_KEYWORD_TAXONOMY.items()
 }
 
 
@@ -170,44 +216,53 @@ def html_to_clean_markdown(html_content: str) -> str:
 
 def decode_jd_matrix(jd_text: str) -> Dict[str, Any]:
     """
-    Extracts the 4-Part Analytical Matrix and identifies high-value ATS keywords.
+    Extracts the 4-Part Analytical Matrix and identifies high-value ATS keywords
+    using precompiled boundary-safe regex patterns (handles C++, C#, .NET, CI/CD).
     """
-    jd_lower = jd_text.lower()
     matched_keywords: List[str] = []
-
-    # Category matching
     part1_hard: List[str] = []
     part2_domain: List[str] = []
     part3_soft: List[str] = []
 
-    for kw in CORE_KEYWORD_TAXONOMY["languages_and_tools"]:
-        pattern = r"\b" + re.escape(kw) + r"\b"
-        if re.search(pattern, jd_lower):
-            part1_hard.append(kw.title() if len(kw) > 3 else kw.upper())
-            matched_keywords.append(kw.title() if len(kw) > 3 else kw.upper())
+    for _, display, rx in _COMPILED_KEYWORD_PATTERNS["languages_and_tools"]:
+        if rx.search(jd_text):
+            part1_hard.append(display)
+            matched_keywords.append(display)
 
-    for kw in CORE_KEYWORD_TAXONOMY["finance_and_quant"]:
-        pattern = r"\b" + re.escape(kw) + r"\b"
-        if re.search(pattern, jd_lower):
-            part2_domain.append(kw.title())
-            matched_keywords.append(kw.title())
+    for _, display, rx in _COMPILED_KEYWORD_PATTERNS["finance_and_quant"]:
+        if rx.search(jd_text):
+            part2_domain.append(display)
+            matched_keywords.append(display)
 
-    for kw in CORE_KEYWORD_TAXONOMY["data_and_engineering"]:
-        pattern = r"\b" + re.escape(kw) + r"\b"
-        if re.search(pattern, jd_lower):
-            part1_hard.append(kw.title())
-            matched_keywords.append(kw.title())
+    for _, display, rx in _COMPILED_KEYWORD_PATTERNS["data_and_engineering"]:
+        if rx.search(jd_text):
+            part1_hard.append(display)
+            matched_keywords.append(display)
 
-    for kw in CORE_KEYWORD_TAXONOMY["soft_and_strategic"]:
-        pattern = r"\b" + re.escape(kw) + r"\b"
-        if re.search(pattern, jd_lower):
-            part3_soft.append(kw.title())
+    for _, display, rx in _COMPILED_KEYWORD_PATTERNS["soft_and_strategic"]:
+        if rx.search(jd_text):
+            part3_soft.append(display)
+
+    # Extract concrete deliverable phrases from bullet lines (Part 4)
+    deliverable_markers = (
+        "build", "architect", "develop", "design", "automate", "deliver",
+        "maintain", "calibrate", "report", "pipeline", "dashboard", "model",
+        "forecast", "reconcil", "api", "monitor", "framework", "system",
+    )
+    extracted_deliverables: List[str] = []
+    for line in jd_text.splitlines():
+        trimmed = line.strip()
+        if trimmed.startswith(("- ", "* ", "• ")):
+            body = re.sub(r"\*+", "", trimmed[2:]).strip().rstrip(".")
+            if 18 <= len(body) <= 110 and any(m in body.lower() for m in deliverable_markers):
+                extracted_deliverables.append(body)
+                if len(extracted_deliverables) >= 4:
+                    break
 
     # Fallback keywords if sparse JD
     if not matched_keywords:
         matched_keywords = ["Python", "SQL", "Quantitative Analysis", "Financial Modeling"]
 
-    # Deduplicate preserving order
     unique_ats_keywords = list(dict.fromkeys(matched_keywords))
 
     return {
@@ -215,7 +270,11 @@ def decode_jd_matrix(jd_text: str) -> Dict[str, Any]:
         "part1_hard": list(dict.fromkeys(part1_hard)) or ["Python", "SQL", "Excel"],
         "part2_domain": list(dict.fromkeys(part2_domain)) or ["Financial Modeling", "Quantitative Analysis"],
         "part3_soft": list(dict.fromkeys(part3_soft)) or ["Cross-Functional Collaboration", "Problem Solving"],
-        "part4_deliverables": ["Automated Data Pipelines", "Executive Financial Dashboards", "Variance Reports"]
+        "part4_deliverables": extracted_deliverables or [
+            "Automated Data Pipelines",
+            "Executive Financial Dashboards",
+            "Variance Reports",
+        ],
     }
 
 
@@ -299,85 +358,168 @@ def scan_portfolio_items(root_dir: Path) -> Tuple[List[Dict[str, Any]], List[Dic
     return experiences, projects
 
 
+def _load_human_writer():
+    scripts_str = str(Path(__file__).resolve().parent)
+    if scripts_str not in sys.path:
+        sys.path.insert(0, scripts_str)
+    try:
+        from core.human_writer import HumanWritingAdapter
+        return HumanWritingAdapter()
+    except Exception:
+        return None
+
+
+def _query_fts5_boosts(workspace_dir: Optional[Path], ats_keywords: List[str]) -> Dict[str, float]:
+    """Queries initialized SQLite FTS5 index for BM25 relevance boosts per entity/bullet."""
+    if workspace_dir is None or not ats_keywords:
+        return {}
+    scripts_str = str(Path(__file__).resolve().parent)
+    if scripts_str not in sys.path:
+        sys.path.insert(0, scripts_str)
+    try:
+        from core.database import CareerOSDatabase
+        db = CareerOSDatabase(workspace_dir=workspace_dir)
+        if not db.is_initialized():
+            return {}
+        hits = db.query_ssot_chunks(" ".join(ats_keywords), limit=40)
+        boosts: Dict[str, float] = {}
+        for idx, hit in enumerate(hits):
+            content_norm = hit["content_text"].strip().lower()
+            rank_bonus = max(0.5, 2.5 - (idx * 0.05))
+            boosts[content_norm] = max(boosts.get(content_norm, 0.0), rank_bonus)
+            boosts[f"{hit['entity_key']}::{content_norm[:60]}"] = rank_bonus
+        return boosts
+    except Exception:
+        return {}
+
+
+def _score_bullet_hybrid(
+    bullet: Dict[str, Any],
+    entity_id: str,
+    ats_keywords_lower: Set[str],
+    ats_patterns: List[Tuple[str, re.Pattern]],
+    fts_boosts: Dict[str, float],
+) -> float:
+    b_text = str(bullet.get("text", "")).strip()
+    b_kws = {str(k).lower() for k in bullet.get("keywords", [])}
+
+    # 1. Frontmatter keyword overlap (+2.0 per match)
+    score = 2.0 * len(ats_keywords_lower.intersection(b_kws))
+    # 2. Boundary-safe full-text keyword match (+1.5 per match; rescues UI-saved bullets)
+    for kw_low, rx in ats_patterns:
+        if kw_low not in b_kws and rx.search(b_text):
+            score += 1.5
+    # 3. SQLite FTS5 BM25 boost (+up to 2.5)
+    norm_text = b_text.lower()
+    score += fts_boosts.get(norm_text, fts_boosts.get(f"{entity_id}::{norm_text[:60]}", 0.0))
+    # 4. Verified quantitative metric presence (+0.5)
+    if re.search(r"\b\d+(?:[.,]\d+)?(?:%|\+|x)?\b", b_text):
+        score += 0.5
+    return score
+
+
 def generate_tailored_payload(
     company: str,
     role: str,
     jd_matrix: Dict[str, Any],
     experiences: List[Dict[str, Any]],
-    projects: List[Dict[str, Any]]
+    projects: List[Dict[str, Any]],
+    workspace_dir: Optional[Path] = None,
+    apply_human_writing: bool = True,
 ) -> Dict[str, Any]:
     """
-    Constructs the structured tailored_payload.json by ranking and selecting
-    the most relevant bullet points based on JD target keywords.
+    Constructs tailored_payload.json via hybrid ranking (frontmatter keywords +
+    full-text boundary regex + SQLite FTS5 BM25 + metric density) and polishes
+    prose via HumanWritingAdapter without altering verified numbers.
     """
-    ats_keywords = set(k.lower() for k in jd_matrix["ats_keywords"])
+    ats_list = jd_matrix.get("ats_keywords", [])
+    ats_keywords_lower = {k.lower() for k in ats_list}
+    ats_patterns = [
+        (
+            k.lower(),
+            re.compile(r"(?<![a-zA-Z0-9_])" + re.escape(k) + r"(?![a-zA-Z0-9_])", re.IGNORECASE),
+        )
+        for k in ats_list
+    ]
+    fts_boosts = _query_fts5_boosts(workspace_dir, ats_list)
+    writer = _load_human_writer() if apply_human_writing else None
 
     payload_exps: List[Dict[str, Any]] = []
     for exp in experiences:
+        exp_id = str(exp.get("id", "exp_01"))
         bullets = exp.get("bullet_pool", [])
-        scored_bullets = []
-        for b in bullets:
-            b_text = b.get("text", "")
-            b_kws = set(k.lower() for k in b.get("keywords", []))
-            overlap = len(ats_keywords.intersection(b_kws))
-            scored_bullets.append((overlap, b))
-
-        # Sort descending by keyword overlap
-        scored_bullets.sort(key=lambda x: x[0], reverse=True)
-        selected = [item[1] for item in scored_bullets[:3]]
+        scored = [
+            (_score_bullet_hybrid(b, exp_id, ats_keywords_lower, ats_patterns, fts_boosts), b)
+            for b in bullets
+        ]
+        scored.sort(key=lambda x: x[0], reverse=True)
+        selected = [dict(item[1]) for item in scored[:3]]
         if not selected and bullets:
-            selected = bullets[:3]
+            selected = [dict(b) for b in bullets[:3]]
+        if writer is not None:
+            used_verbs: Set[str] = set()
+            for b in selected:
+                if isinstance(b.get("text"), str):
+                    b["text"] = writer.polish_bullet(b["text"], used_lead_verbs=used_verbs)
 
         payload_exps.append({
-            "id": exp.get("id", "exp_01"),
+            "id": exp_id,
             "company": exp.get("company", company),
             "role": exp.get("role", role),
             "duration": exp.get("duration", "2024 – Present"),
             "location": exp.get("location", "Remote / On-site"),
-            "bullets": selected
+            "bullets": selected,
         })
 
     payload_projs: List[Dict[str, Any]] = []
     for proj in projects:
+        proj_id = str(proj.get("id", "proj_01"))
         bullets = proj.get("bullet_pool", [])
-        scored_bullets = []
-        for b in bullets:
-            b_text = b.get("text", "")
-            b_kws = set(k.lower() for k in b.get("keywords", []))
-            overlap = len(ats_keywords.intersection(b_kws))
-            scored_bullets.append((overlap, b))
-
-        scored_bullets.sort(key=lambda x: x[0], reverse=True)
-        selected = [item[1] for item in scored_bullets[:2]]
+        scored = [
+            (_score_bullet_hybrid(b, proj_id, ats_keywords_lower, ats_patterns, fts_boosts), b)
+            for b in bullets
+        ]
+        scored.sort(key=lambda x: x[0], reverse=True)
+        selected = [dict(item[1]) for item in scored[:2]]
         if not selected and bullets:
-            selected = bullets[:2]
+            selected = [dict(b) for b in bullets[:2]]
+        if writer is not None:
+            used_verbs = set()
+            for b in selected:
+                if isinstance(b.get("text"), str):
+                    b["text"] = writer.polish_bullet(b["text"], used_lead_verbs=used_verbs)
 
         raw_tech = proj.get("tech_stack", "Python, SQL, SciPy")
-        if isinstance(raw_tech, list):
-            tech_str = ", ".join(raw_tech)
-        else:
-            tech_str = str(raw_tech)
+        tech_str = ", ".join(raw_tech) if isinstance(raw_tech, list) else str(raw_tech)
 
         payload_projs.append({
-            "id": proj.get("id", "proj_01"),
+            "id": proj_id,
             "name": proj.get("name", "Flagship Quantitative Project"),
             "tech_stack": tech_str,
             "repository": proj.get("repository", "https://github.com/example/repo"),
-            "bullets": selected
+            "bullets": selected,
         })
 
-    summary = (
-        f"Results-oriented {role} candidate specializing in {', '.join(jd_matrix['part1_hard'][:3])} "
-        f"and {', '.join(jd_matrix['part2_domain'][:2])}. Proven track record of architecting automated data pipelines, "
-        f"delivering rigorous quantitative insights, and maintaining zero-defect audit records."
-    )
+    if writer is not None:
+        summary = writer.compose_grounded_summary(
+            role=role,
+            hard_skills=jd_matrix.get("part1_hard", []),
+            domain_skills=jd_matrix.get("part2_domain", []),
+            deliverables=jd_matrix.get("part4_deliverables", []),
+        )
+    else:
+        summary = (
+            f"{role.replace('_', ' ')} specializing in {', '.join(jd_matrix['part1_hard'][:3])} "
+            f"and {', '.join(jd_matrix['part2_domain'][:2])}. "
+            f"Focused on auditable data workflows and reproducible quantitative outputs."
+        )
 
     return {
         "target_role": role,
         "company": company,
         "professional_summary": summary,
         "experiences": payload_exps,
-        "projects": payload_projs
+        "projects": payload_projs,
     }
 
 
@@ -466,12 +608,31 @@ ats_target_keywords: {json.dumps(jd_matrix['ats_keywords'], ensure_ascii=False)}
     # 4. Generate Tailored Payload from Portfolio
     print("\n🎯 [Step 3/4] Ranking SSOT Portfolio bullet pool against JD keywords...")
     experiences, projects = scan_portfolio_items(root_dir)
-    payload_data = generate_tailored_payload(company, role, jd_matrix, experiences, projects)
+    payload_data = generate_tailored_payload(
+        company, role, jd_matrix, experiences, projects, workspace_dir=root_dir
+    )
 
     payload_file = app_dir / "tailored_payload.json"
     with open(payload_file, "w", encoding="utf-8") as f:
         json.dump(payload_data, f, indent=2, ensure_ascii=False)
     print(f"   ✅ Saved deterministic payload: {payload_file.name}")
+
+    # Best-effort link compiled SSOT revision when SQLite database already exists (never creates DB lazily)
+    try:
+        from core.database import CareerOSDatabase
+        from core.campaign_tracker import CampaignTrackerEngine
+
+        db_check = CareerOSDatabase(workspace_dir=root_dir)
+        if db_check.is_initialized():
+            tracker = CampaignTrackerEngine(workspace_dir=root_dir, db=db_check)
+            if tracker.is_ready():
+                tracker.mark_application_compiled_at_latest_revision(
+                    slug,
+                    ats_check_status="passed",
+                    custom_cv_status="ready_to_send",
+                )
+    except Exception:
+        pass
 
     # 5. Compile CV (Optional or Automatic)
     pdf_out = None

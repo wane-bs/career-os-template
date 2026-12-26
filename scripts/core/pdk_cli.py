@@ -157,6 +157,65 @@ class PDKCommandLineInterface:
         passed = sentinel.run_audit(json_mode=getattr(args, "json_errors", False))
         return 0 if passed else 1
 
+    def cmd_campaign_stats(self, args: argparse.Namespace) -> int:
+        """Displays read-only longitudinal profile & 'theme cho xóm' campaign analytics."""
+        from .database import CareerOSDatabase
+        from .campaign_tracker import CampaignTrackerEngine
+
+        db = CareerOSDatabase(self.workspace_dir)
+        as_json = bool(getattr(args, "json", False))
+        if not db.is_initialized():
+            payload = {"initialized": False, "message": "SQLite database not initialized yet."}
+            if as_json:
+                print(json.dumps(payload, indent=2, ensure_ascii=False))
+            else:
+                print("[CAMPAIGN STATS] SQLite database is not initialized yet (read-only safe).")
+            return 0
+
+        engine = CampaignTrackerEngine(workspace_dir=self.workspace_dir, db=db)
+        if not engine.is_ready():
+            payload = {"initialized": True, "campaign_ready": False, "message": "No campaign tracker records yet."}
+            if as_json:
+                print(json.dumps(payload, indent=2, ensure_ascii=False))
+            else:
+                print("[CAMPAIGN STATS] Database initialized, but campaign tracker schema has no records yet.")
+            return 0
+
+        cockpit = engine.get_weekly_tracking_cockpit()
+        funnel = engine.get_funnel_and_bottleneck_diagnostics()
+        demand = engine.get_keyword_and_demand_analytics(top_k=5)
+        payload = {
+            "initialized": True,
+            "campaign_ready": True,
+            "weekly_cockpit": cockpit,
+            "funnel_diagnostics": funnel,
+            "top_demand": demand,
+        }
+        if as_json:
+            print(json.dumps(payload, indent=2, ensure_ascii=False))
+            return 0
+
+        bottleneck = funnel["diagnostics"].get("main_bottleneck_stage") or {}
+        print("\n=== CAREEROS CAMPAIGN ANALYTICS (THEME XÓM ENGINE) ===")
+        print(f"  • Active Profile Rev:  v{cockpit['latest_profile_revision']}")
+        print(f"  • Open / Closed JDs:   {cockpit['open_applications']} open / {cockpit['closed_applications']} closed")
+        print(f"  • Stale CVs (lag Rev): {cockpit['stale_cv_count']}")
+        print(
+            f"  • SLA Alerts:          overdue={cockpit['overdue_count']} | "
+            f"HR>=7d={cockpit['hr_followup_7d_count']} | ghosted>=14d={cockpit['hr_ghosted_14d_count']}"
+        )
+        print(
+            f"  • Main Bottleneck:     {bottleneck.get('transition', 'n/a')} "
+            f"(drop-off {bottleneck.get('drop_off_pct', 0.0)}%)"
+        )
+        top_kws = ", ".join(
+            f"{k['keyword']} ({k['jd_count']} JDs, iv {k['interview_rate_pct']}%)"
+            for k in demand["top_keywords"]
+        )
+        print(f"  • Top Keywords:        {top_kws or 'none'}")
+        print("======================================================\n")
+        return 0
+
     def cmd_info(self, args: argparse.Namespace) -> int:
         """Prints PDK environment telemetry and framework readiness."""
         vault = CompliantSecretVault()
@@ -217,11 +276,13 @@ class PDKCommandLineInterface:
         # pdk info
         subparsers.add_parser("info", help="Display PDK environment and framework telemetry")
 
-        # pdk db-status / db-sync / db-audit
+        # pdk db-status / db-sync / db-audit / campaign-stats
         subparsers.add_parser("db-status", help="Display SQLite engine memory ceilings and telemetry")
         subparsers.add_parser("db-sync", help="Initialize SQLite and incrementally sync SSOT & applications")
         audit_p = subparsers.add_parser("db-audit", help="Audit SQLite integrity, audit hash chain, and security")
         audit_p.add_argument("--json-errors", action="store_true", help="Output JSON telemetry")
+        camp_p = subparsers.add_parser("campaign-stats", help="Show longitudinal profile & campaign analytics (read-only)")
+        camp_p.add_argument("--json", action="store_true", help="Emit JSON output")
 
         parsed = parser.parse_args(argv)
         if not parsed.subcommand:
@@ -237,6 +298,7 @@ class PDKCommandLineInterface:
             "db-status": self.cmd_db_status,
             "db-sync": self.cmd_db_sync,
             "db-audit": self.cmd_db_audit,
+            "campaign-stats": self.cmd_campaign_stats,
         }
 
         handler = handler_map.get(parsed.subcommand)

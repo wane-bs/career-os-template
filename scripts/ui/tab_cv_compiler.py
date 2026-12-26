@@ -813,6 +813,149 @@ ats_target_keywords: []
                     except Exception as exc:
                         st.error(f"❌ Khôi phục thất bại: {exc}")
 
+    def render_campaign_analytics_panel(self, app_dir: Path, slug: str, company: str, role: str) -> None:
+        """
+        Renders read-only-safe 'theme cho xóm' Campaign Analytics & Longitudinal Profile Revision panel.
+        All widget keys are strictly prefixed with 'cv_xom_' for tab isolation.
+        """
+        if st is None or CareerOSDatabase is None:
+            return
+
+        with st.expander("📊 Campaign Analytics & Theo dõi Multi-JD (Theme Xóm Engine)", expanded=False):
+            db = CareerOSDatabase(self.project_root)
+            if db.is_initialized():
+                try:
+                    from scripts.core.campaign_tracker import CampaignTrackerEngine
+                except ImportError:
+                    from core.campaign_tracker import CampaignTrackerEngine
+
+                tracker = CampaignTrackerEngine(workspace_dir=self.project_root, db=db)
+                if tracker.is_ready():
+                    cockpit = tracker.get_weekly_tracking_cockpit()
+                    funnel = tracker.get_funnel_and_bottleneck_diagnostics()
+                    c1, c2, c3, c4 = st.columns(4)
+                    c1.metric("SSOT Revision", f"v{cockpit['latest_profile_revision']}")
+                    c2.metric("Open JDs / Stale CV", f"{cockpit['open_applications']} / {cockpit['stale_cv_count']}")
+                    c3.metric("HR ≥7d / Ghosted ≥14d", f"{cockpit['hr_followup_7d_count']} / {cockpit['hr_ghosted_14d_count']}")
+                    bn = funnel["diagnostics"].get("main_bottleneck_stage") or {}
+                    c4.metric("Bottleneck Drop-off", f"{bn.get('drop_off_pct', 0.0)}%")
+                else:
+                    st.info("Chưa có dữ liệu Campaign Tracker. Nhấn lưu bên dưới để khởi tạo hồ sơ theo dõi.")
+            else:
+                st.caption("Chế độ chỉ đọc: CSDL SQLite chưa được khởi tạo (sẽ chỉ tạo khi bạn nhấn lưu).")
+
+            col_a, col_b, col_c = st.columns(3)
+            c_status = col_a.selectbox(
+                "Trạng thái chiến dịch:",
+                options=[
+                    "preparing_cv",
+                    "cv_submitted",
+                    "waiting_response",
+                    "interviewing",
+                    "offer_received",
+                    "negotiating",
+                    "rejected",
+                    "ghosted",
+                    "withdrawn",
+                    "closed_expired",
+                    "offer_accepted",
+                    "offer_declined",
+                ],
+                key="cv_xom_status_select",
+            )
+            c_level = col_b.selectbox(
+                "Cấp bậc:",
+                options=["junior", "middle", "senior", "lead", "fullstack"],
+                key="cv_xom_level_select",
+            )
+            c_mode = col_c.selectbox(
+                "Hình thức:",
+                options=["hybrid", "onsite", "remote"],
+                key="cv_xom_mode_select",
+            )
+
+            col_d, col_e = st.columns(2)
+            c_domain = col_d.selectbox(
+                "Ngành / Domain:",
+                options=[
+                    "Fintech",
+                    "Banking & Finance",
+                    "E-commerce",
+                    "Software & IT Services",
+                    "Mobility & SuperApp",
+                    "SaaS & Enterprise",
+                    "Gaming & Digital Media",
+                    "Retail & FMCG",
+                    "Other",
+                ],
+                key="cv_xom_domain_select",
+            )
+            c_source = col_e.selectbox(
+                "Nguồn JD:",
+                options=[
+                    "linkedin",
+                    "topcv",
+                    "vietnamworks",
+                    "itviec",
+                    "careerbuilder",
+                    "company_website",
+                    "referral",
+                    "headhunter",
+                    "other",
+                ],
+                key="cv_xom_source_select",
+            )
+
+            col_i, col_m = st.columns(2)
+            c_interest = col_i.slider("Mức độ hứng thú (1-5):", 1, 5, 4, key="cv_xom_interest_slider")
+            c_match = col_m.slider("Độ khớp JD (1-5):", 1, 5, 4, key="cv_xom_match_slider")
+
+            col_n1, col_n2 = st.columns(2)
+            c_action = col_n1.text_input("Hành động tiếp theo:", value="", key="cv_xom_action_input")
+            c_due = col_n2.text_input("Hạn chót (YYYY-MM-DD):", value="", key="cv_xom_due_input")
+
+            b1, b2 = st.columns(2)
+            if b1.button("💾 Lưu Campaign Tracker", key="cv_xom_save_btn"):
+                try:
+                    try:
+                        from scripts.core.campaign_tracker import CampaignTrackerEngine
+                    except ImportError:
+                        from core.campaign_tracker import CampaignTrackerEngine
+
+                    tracker = CampaignTrackerEngine(workspace_dir=self.project_root)
+                    res = tracker.upsert_application_tracker(
+                        company=company,
+                        role_title=role,
+                        campaign_status=c_status,
+                        level_group=c_level,
+                        work_mode=c_mode,
+                        domain=c_domain,
+                        application_source=c_source,
+                        interest_level=c_interest,
+                        jd_match_score=c_match,
+                        next_action=c_action,
+                        action_due_date=c_due,
+                    )
+                    st.success(f"✅ Đã lưu `{res['app_code']}` (`{res['campaign_status']}`).")
+                except Exception as exc:
+                    st.error(f"❌ Không thể lưu tracker: {exc}")
+
+            if b2.button("📌 Snapshot Nâng cấp Hồ sơ (Rev+1)", key="cv_xom_record_upgrade_btn"):
+                try:
+                    try:
+                        from scripts.core.campaign_tracker import CampaignTrackerEngine
+                    except ImportError:
+                        from core.campaign_tracker import CampaignTrackerEngine
+
+                    tracker = CampaignTrackerEngine(workspace_dir=self.project_root)
+                    rev = tracker.record_profile_upgrade(upgrade_note="Manual UI snapshot")
+                    st.success(
+                        f"✅ SSOT Profile Revision: v{rev['revision_num']} "
+                        f"(new={rev['created_new']}, docs={rev['total_docs_count']})."
+                    )
+                except Exception as exc:
+                    st.error(f"❌ Không thể snapshot hồ sơ: {exc}")
+
     def render(self) -> None:
         """Main rendering routine for the Auto CV Compiler tab."""
         if st is None:
@@ -843,7 +986,10 @@ ats_target_keywords: []
         # 4. Lifecycle Transition & Archival Controls
         self.render_lifecycle_management(app_dir)
 
-        # 5. PDF Delivery & Download
+        # 5. 'theme cho xóm' Multi-JD Campaign Analytics & Longitudinal Profile Revision Panel
+        self.render_campaign_analytics_panel(app_dir, slug, company, role)
+
+        # 6. PDF Delivery & Download
         self.render_pdf_delivery(slug)
 
 

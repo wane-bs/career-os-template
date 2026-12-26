@@ -728,6 +728,37 @@ class DatabaseIntegritySentinel(AbstractSentinel):
             except ValueError as err:
                 self.errors.append(str(err))
 
+        existing_tables = {
+            str(r[0])
+            for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table';").fetchall()
+        }
+        campaign_checks = [
+            (
+                "application_tracker_meta",
+                "SELECT app_code, hr_contact_alias, next_action, offer_package_text, jd_keywords_json FROM application_tracker_meta;",
+                ("hr_contact_alias", "next_action", "offer_package_text", "jd_keywords_json"),
+            ),
+            (
+                "interview_rounds",
+                "SELECT id, format_interviewer, notes FROM interview_rounds;",
+                ("format_interviewer", "notes"),
+            ),
+            (
+                "followup_logs",
+                "SELECT id, summary_questions, key_learnings, next_step FROM followup_logs;",
+                ("summary_questions", "key_learnings", "next_step"),
+            ),
+        ]
+        for tbl_name, query_sql, cols in campaign_checks:
+            if tbl_name not in existing_tables:
+                continue
+            for row in conn.execute(query_sql).fetchall():
+                for col in cols:
+                    try:
+                        self.guardrail.assert_no_secrets(tbl_name, col, row[col])
+                    except ValueError as err:
+                        self.errors.append(str(err))
+
     def run_audit(self, json_mode: bool = False) -> bool:
         """Runs full SQLite security and integrity audit."""
         self.errors.clear()

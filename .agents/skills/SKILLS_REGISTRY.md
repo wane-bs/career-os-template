@@ -12,6 +12,8 @@
 | **`job-application-architect`** | `.agents/skills/job-application-architect/` | Decodes target Job Descriptions (JDs) into a 4-part analytical matrix and scaffolds dedicated application tracking directories. |
 | **`cv-generator`** | `.agents/skills/cv-generator/` | Generates and tailors single-page ATS-optimized Harvard LaTeX resumes using Google XYZ action-verbs without direct LaTeX edits. |
 | **`core-planning`** | `.agents/skills/core-planning/` | Decomposes complex career operations and system tasks into atomic, verifiable steps following test-driven execution. |
+| **`copywriting`** | `.agents/skills/copywriting/` | Produces clear, credible, outcome-driven career copy with strict claim discipline and zero fabricated metrics. |
+| **`human-writing`** | `.agents/skills/human-writing/` | Scrubs AI-tell cliches, weak passive openers, and corporate fluff while enforcing 100% SSOT numerical invariance. |
 
 ---
 

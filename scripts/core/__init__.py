@@ -42,6 +42,15 @@ _LAZY_EXPORTS: Dict[str, Tuple[str, str]] = {
     "SafeSQLiteAdapter": (".database", "SafeSQLiteAdapter"),
     "DatabaseGuardrailEvaluator": (".database", "DatabaseGuardrailEvaluator"),
     "DatabaseIntegritySentinel": (".database", "DatabaseIntegritySentinel"),
+    "WritingConfigManager": (".human_writer", "WritingConfigManager"),
+    "HumanWritingAdapter": (".human_writer", "HumanWritingAdapter"),
+    "WritingQualityEvaluator": (".human_writer", "WritingQualityEvaluator"),
+    "HumanWritingSentinel": (".human_writer", "HumanWritingSentinel"),
+    "CampaignConfigManager": (".campaign_tracker", "CampaignConfigManager"),
+    "CampaignGuardrailEvaluator": (".campaign_tracker", "CampaignGuardrailEvaluator"),
+    "CampaignSQLiteAdapter": (".campaign_tracker", "CampaignSQLiteAdapter"),
+    "CampaignTrackerEngine": (".campaign_tracker", "CampaignTrackerEngine"),
+    "CampaignAnalyticsSentinel": (".campaign_tracker", "CampaignAnalyticsSentinel"),
 }
 
 __all__ = list(_LAZY_EXPORTS.keys())

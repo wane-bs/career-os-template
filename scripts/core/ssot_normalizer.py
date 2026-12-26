@@ -663,6 +663,29 @@ class SSOTNormalizer:
         return "\n".join(lines)
 
     @classmethod
+    def _extract_bullet_keywords(cls, text: str, seeds: List[str]) -> List[str]:
+        known_terms = (
+            "Python", "SQL", "Excel", "Git", "Docker", "C++", "C#", ".NET", "CI/CD",
+            "Linux", "Spark", "dbt", "PostgreSQL", "BigQuery", "FastAPI", "PyTorch",
+            "Pandas", "NumPy", "Polars", "DuckDB", "SQLite", "Airflow", "Kubernetes",
+            "Monte Carlo", "DCF", "Variance Analysis", "IFRS", "VaR", "Backtesting",
+            "ETL", "REST API", "Machine Learning", "Scikit-learn", "Automation",
+            "Reconciliation", "Dashboard", "Analytics", "Pipeline", "Audit",
+        )
+        kws: List[str] = [s.strip() for s in seeds if s and s.strip()]
+        seen = {k.lower() for k in kws}
+        for term in known_terms:
+            if term.lower() in seen:
+                continue
+            pat = r"(?<![a-zA-Z0-9_])" + re.escape(term) + r"(?![a-zA-Z0-9_])"
+            if re.search(pat, text, re.IGNORECASE):
+                kws.append(term)
+                seen.add(term.lower())
+            if len(kws) >= 8:
+                break
+        return kws
+
+    @classmethod
     def serialize_experience(cls, data: Dict[str, Any]) -> str:
         """Serializes form data into standardized Experience entry with YAML Frontmatter."""
         entry_id = data.get("id") or "exp_entry_01"
@@ -695,9 +718,10 @@ class SSOTNormalizer:
 
         for idx, b in enumerate(bullets, start=1):
             clean_b = b.replace('"', '\\"')
+            b_kws = cls._extract_bullet_keywords(b, [company, role])
             lines.append(f'  - id: "b{idx}"')
             lines.append(f'    text: "{clean_b}"')
-            lines.append(f'    keywords: ["{company}", "{role}"]')
+            lines.append(f"    keywords: {json.dumps(b_kws, ensure_ascii=False)}")
 
         lines.extend([
             "---",
@@ -755,9 +779,10 @@ class SSOTNormalizer:
 
         for idx, b in enumerate(bullets, start=1):
             clean_b = b.replace('"', '\\"')
+            b_kws = cls._extract_bullet_keywords(b, [name] + tech_items[:3])
             lines.append(f'  - id: "p{idx}"')
             lines.append(f'    text: "{clean_b}"')
-            lines.append(f'    keywords: ["{name}"]')
+            lines.append(f"    keywords: {json.dumps(b_kws, ensure_ascii=False)}")
 
         lines.extend([
             "---",

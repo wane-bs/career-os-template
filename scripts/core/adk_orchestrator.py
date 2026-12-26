@@ -378,6 +378,7 @@ class AIProviderGateway:
         instruction_parts = [
             "You are the CareerOS Orchestrator. Safely tailor resume bullets against SSOT grounding, ",
             "validate Harvard format constraints, and compile LaTeX resumes without hallucination.\n",
+            "Use direct Harvard action verbs; avoid AI cliches ('results-oriented', 'proven track record', 'delve', 'leveraged') and preserve exact verified numbers.\n",
         ]
         if skills_context:
             instruction_parts.append(f"\n{skills_context}\n")
@@ -439,6 +440,7 @@ class AIProviderGateway:
         system_instruction = (
             "You are a Precision Career OS Agent. Analyze the Candidate SSOT entities and Job Description. "
             "Generate tailored resume bullets strictly grounded in the verified numbers of the SSOT entities. "
+            "Use direct Harvard action verbs; avoid AI cliches ('results-oriented', 'proven track record', 'delve', 'leveraged') and preserve exact verified numbers. "
             "Output valid JSON conforming to the CareerOS payload format."
         )
 

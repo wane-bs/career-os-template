@@ -490,6 +490,45 @@ python3 launcher.py --smoke-test
 
 ---
 
+## 📊 Multi-JD Campaign Analytics (Theme Xóm Engine)
+
+CareerOS v2.2 hỗ trợ kịch bản **1 người dùng, 1 hồ sơ chuẩn được nâng cấp nhiều lần** song song với việc **quản lý nhiều JD** trong cùng một chiến dịch ứng tuyển. Mô hình phân tích được chuyển thể từ theme Google Sheets **"theme cho xóm"** do cộng đồng Xóm Data chia sẻ, và chạy trên SQLite cục bộ thay vì công thức bảng tính.
+
+| Năng lực | Mô tả | Tệp triển khai |
+| :--- | :--- | :--- |
+| **Profile Revisions** | Chụp snapshot SHA-256 cho mỗi lần nâng cấp SSOT, tự loại bỏ snapshot trùng, tự nén `FTS5` + `WAL` mỗi 25 revision | [`campaign_tracker.py`](scripts/core/campaign_tracker.py) |
+| **Stale CV Detection** | Liệt kê các JD đang mở có CV được biên dịch từ revision cũ hơn hồ sơ hiện tại | `detect_stale_applications()` |
+| **Weekly SLA Cockpit** | Điểm ưu tiên `0..100` (tier `p0..p3`), cảnh báo quá hạn, HR follow-up `≥ 7` ngày, ghosted `≥ 14` ngày | `get_weekly_tracking_cockpit()` |
+| **4-Round Funnel** | Tỷ lệ qua vòng, drop-off, số ngày chuyển vòng trung bình, tự chỉ ra nút thắt chính | `get_funnel_and_bottleneck_diagnostics()` |
+| **Keyword & Demand ROI** | Tần suất từ khóa, tỷ lệ phỏng vấn/offer theo từ khóa, nhu cầu theo vai trò, cấp bậc, hình thức, ngành | `get_keyword_and_demand_analytics()` |
+| **CSV Round-Trip** | Xuất/nhập tương thích cấu trúc theme, trung hòa formula injection | `export_tracker_csv()` / `import_tracker_csv()` |
+
+Công thức điểm ưu tiên giữ nguyên theo theme gốc:
+
+$$\text{priority\_score} = \min\big(100,\; s_{\text{stage}}(\le 35) + s_{\text{urgency}}(\le 25) + 4 \cdot \text{interest} + 4 \cdot \text{jd\_match}\big)$$
+
+Theme gốc khóa phạm vi công thức ở 99 dòng; bản SQLite không có giới hạn này. Kết quả đo ở quy mô `R = 300` revision và `J = 500` JD: 3 dashboard chạy trong khoảng `55 ms`, DB `1.6 MB`, WAL `0 KB` sau khi nén. Cấu hình từ vựng, trọng số và ngưỡng SLA nằm trong [`campaign_tracker_xom_schema.json`](.agents/protocols/campaign_tracker_xom_schema.json).
+
+```bash
+# Xem nhanh thống kê chiến dịch (chỉ đọc, không tự tạo database)
+python3 launcher.py --pdk campaign-stats
+python3 launcher.py --pdk campaign-stats --json
+
+# Benchmark riêng kịch bản 1 hồ sơ x nhiều JD
+python3 scripts/benchmark_suite.py --longitudinal
+```
+
+---
+
+## 🙏 Acknowledgments (Tri ân)
+
+Chân thành cảm ơn **CLO-Sơn** cùng cộng đồng **Xóm Data** đã thiết kế và chia sẻ miễn phí theme **"theme cho xóm"** (CV & Interview Tracker) cho cộng đồng. Cấu trúc theo dõi ứng tuyển, công thức chấm điểm ưu tiên, radar SLA phản hồi HR, phễu phỏng vấn 4 vòng và phân tích nhu cầu từ khóa của theme là nền tảng trực tiếp cho module **Multi-JD Campaign Analytics** trong CareerOS.
+
+> [!NOTE]
+> CareerOS chỉ kế thừa cấu trúc phân tích và bộ từ vựng của theme. Repository không chứa dữ liệu cá nhân, CV mẫu hay đường dẫn tài liệu gốc của tác giả.
+
+---
+
 ## 📄 License & Contributing
 
 Phát hành dưới giấy phép [MIT License](LICENSE). Đóng góp mã nguồn và báo lỗi vui lòng mở Issue hoặc Pull Request trên GitHub repository của bạn.

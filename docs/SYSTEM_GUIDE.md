@@ -421,3 +421,39 @@ Trước khi phát hành gói nhị phân cho người dùng cuối, script `pac
    - Quét toàn bộ thư mục `dist/CareerOS/` đảm bảo không có tệp `.env`, `.env.local`, `.env.production` nào bị đóng gói nhầm.
    - Quét đệ quy toàn bộ tệp văn bản (`.json`, `.md`, `.txt`, `.tex`, `.yaml`) ngoài thư mục `_internal` nhằm đảm bảo không rò rỉ bất kỳ đường dẫn máy phát triển nào (đường dẫn tuyệt đối hệ điều hành), số điện thoại cụ thể, hay địa chỉ email nằm ngoài tên miền chuẩn RFC 2606.
 4. **Smoke Test Tệp Nhị Phân**: Tự động thực thi `./dist/CareerOS/CareerOS --smoke-test` và xác nhận kết quả `CAREER_OS_SMOKE_TEST_OK` trong vòng 60 giây.
+
+---
+
+## 12. Multi-JD Campaign Analytics & Longitudinal Profile Revisions (Theme Xóm Engine)
+
+> **Tri ân**: Module này được chuyển thể từ theme Google Sheets **"theme cho xóm"** (CV & Interview Tracker) do **CLO-Sơn** và cộng đồng **Xóm Data** thiết kế và chia sẻ miễn phí cho cộng đồng. CareerOS chỉ kế thừa cấu trúc phân tích và bộ từ vựng; repository không chứa dữ liệu cá nhân, CV mẫu hay đường dẫn tài liệu gốc của tác giả.
+
+### 12.1 Ánh Xạ Theme Gốc Sang SQLite
+
+| Sheet trong theme | Thành phần CareerOS | Bảng / Hàm |
+| :--- | :--- | :--- |
+| `Application_Tracker` + `Data_Dictionary` | Hồ sơ ứng tuyển mở rộng | `application_tracker_meta` (1:1 với `applications`) |
+| Cột vòng phỏng vấn R1..R4 | Chuẩn hóa thành dòng | `interview_rounds` (`UNIQUE(application_id, round_number)`) |
+| `FollowUp_Log` | Nhật ký tương tác | `followup_logs` |
+| `Lists_Config` | Từ vựng, trọng số, ngưỡng SLA | `.agents/protocols/campaign_tracker_xom_schema.json` |
+| `Tracking` | Cockpit tuần | `get_weekly_tracking_cockpit()` |
+| `Tổng quan & Dashboard` | Phễu & nút thắt | `get_funnel_and_bottleneck_diagnostics()` |
+| `Phân tích Keywords & Nhu cầu` | Nhu cầu thị trường & ROI từ khóa | `get_keyword_and_demand_analytics()` |
+| *(mới)* | Lịch sử nâng cấp hồ sơ | `profile_revisions` + `detect_stale_applications()` |
+
+### 12.2 Quy Trình 1 Hồ Sơ x Nhiều JD
+
+1. Cập nhật SSOT trong `metadata/` → gọi `record_profile_upgrade()` (hoặc nút **Snapshot Nâng cấp Hồ sơ** trong tab Auto CV Compiler) để tạo revision mới.
+2. `detect_stale_applications()` liệt kê các JD đang mở có `compiled_ssot_revision` nhỏ hơn revision hiện tại, sắp xếp theo điểm ưu tiên.
+3. Tailor lại các JD cần thiết; `one_click_tailor.py` tự gắn revision mới nhất nếu database đã được khởi tạo.
+4. Theo dõi cockpit tuần qua `python3 launcher.py --pdk campaign-stats`.
+
+### 12.3 Ngưỡng Vận Hành Mặc Định
+
+| Tham số | Giá trị | Ý nghĩa |
+| :--- | :---: | :--- |
+| `due_soon_days` | 2 | Cảnh báo `due_soon` |
+| `hr_followup_days` | 7 | Trạng thái `follow_up_hr_7d_plus` |
+| `hr_ghosted_days` | 14 | Trạng thái `ghosted_14d_plus` |
+| `top_priority_queue_limit` | 16 | Số dòng hàng đợi ưu tiên |
+| `optimize_every_n_revisions` | 25 | Chu kỳ nén `FTS5` + `WAL` |

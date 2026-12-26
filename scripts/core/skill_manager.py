@@ -122,7 +122,14 @@ class PDKSkillValidator:
 class SkillManager:
     """Manages pluggable skill packages, discovery, validation, and prompt context generation."""
 
-    CORE_SKILL_NAMES = {"cv-ssot", "job-application-architect", "cv-generator", "core-planning"}
+    CORE_SKILL_NAMES = {
+        "cv-ssot",
+        "job-application-architect",
+        "cv-generator",
+        "core-planning",
+        "copywriting",
+        "human-writing",
+    }
 
     def __init__(self, workspace_dir: Optional[Path] = None):
         self.workspace_dir = (workspace_dir or WORKSPACE_DIR).resolve()

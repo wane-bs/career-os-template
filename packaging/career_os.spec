@@ -38,6 +38,8 @@ hiddenimports = [
     "scripts.core.pdk_cli",
     "scripts.core.ssot_normalizer",
     "scripts.core.database",
+    "scripts.core.human_writer",
+    "scripts.core.campaign_tracker",
     "scripts.ui.shared",
     "scripts.ui.tab_ssot",
     "scripts.ui.tab_cv_compiler",
