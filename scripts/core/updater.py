@@ -481,6 +481,79 @@ class AutoUpdaterService:
                     return (True, "Đã khởi chạy trình cài đặt Windows. Ứng dụng sẽ tự động khởi động lại sau khi nâng cấp.")
                 except Exception as e:
                     return (False, f"Không thể thực thi trình cài đặt Windows: {e}")
+            elif installer_path.suffix.lower() == ".zip":
+                staging_dir = Path(tempfile.mkdtemp(prefix="careeros_stage_"))
+                try:
+                    resolved_staging = staging_dir.resolve()
+                    with zipfile.ZipFile(installer_path, "r") as zf:
+                        for member in zf.infolist():
+                            target_member_path = (resolved_staging / member.filename).resolve()
+                            if not target_member_path.is_relative_to(resolved_staging):
+                                raise UpdateVerificationError(
+                                    f"Cảnh báo bảo mật: Zip slip detected trong '{member.filename}'."
+                                )
+                            zf.extract(member, staging_dir)
+                except Exception as e:
+                    shutil.rmtree(staging_dir, ignore_errors=True)
+                    return (False, f"Lỗi khi giải nén gói cập nhật Windows Portable vào staging: {e}")
+
+                extracted_entries = [p for p in staging_dir.iterdir() if p.name not in ("__MACOSX", ".DS_Store")]
+                new_app_source = (
+                    extracted_entries[0]
+                    if len(extracted_entries) == 1 and extracted_entries[0].is_dir()
+                    else staging_dir
+                )
+                bak_dir = target_app_dir.parent / f"{target_app_dir.name}.bak"
+                binary_name = Path(sys.executable).name
+                target_binary = target_app_dir / binary_name
+
+                script_fd, script_path_str = tempfile.mkstemp(prefix="careeros_updater_", suffix=".cmd")
+                os.close(script_fd)
+                script_path = Path(script_path_str)
+
+                script_content = (
+                    "@echo off\r\n"
+                    "setlocal\r\n"
+                    "set /a COUNT=0\r\n"
+                    ":waitloop\r\n"
+                    f'tasklist /FI "PID eq {current_pid}" 2>nul | find "{current_pid}" >nul\r\n'
+                    "if errorlevel 1 goto swap\r\n"
+                    "if %COUNT% GEQ 30 (\r\n"
+                    f"  taskkill /F /PID {current_pid} >nul 2>&1\r\n"
+                    "  goto swap\r\n"
+                    ")\r\n"
+                    "set /a COUNT+=1\r\n"
+                    "ping -n 2 127.0.0.1 >nul\r\n"
+                    "goto waitloop\r\n"
+                    ":swap\r\n"
+                    f'if exist "{bak_dir}" rmdir /s /q "{bak_dir}"\r\n'
+                    f'move "{target_app_dir}" "{bak_dir}" >nul\r\n'
+                    f'move "{new_app_source}" "{target_app_dir}" >nul\r\n'
+                    "if errorlevel 1 (\r\n"
+                    f'  move "{bak_dir}" "{target_app_dir}" >nul\r\n'
+                    f'  if exist "{staging_dir}" rmdir /s /q "{staging_dir}"\r\n'
+                    '  del "%~f0"\r\n'
+                    "  exit /b 1\r\n"
+                    ")\r\n"
+                    f'if exist "{bak_dir}" rmdir /s /q "{bak_dir}"\r\n'
+                    f'if exist "{staging_dir}" rmdir /s /q "{staging_dir}"\r\n'
+                    f'start "" "{target_binary}"\r\n'
+                    'del "%~f0"\r\n'
+                )
+                try:
+                    script_path.write_text(script_content, encoding="utf-8", newline="")
+                    subprocess.Popen(
+                        ["cmd.exe", "/c", str(script_path)],
+                        close_fds=True,
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                    )
+                    if schedule_exit:
+                        threading.Timer(1.0, lambda: os._exit(0)).start()
+                    return (True, "Đã khởi chạy kịch bản cập nhật Windows Portable. Ứng dụng sẽ tự động khởi động lại.")
+                except Exception as e:
+                    script_path.unlink(missing_ok=True)
+                    shutil.rmtree(staging_dir, ignore_errors=True)
+                    return (False, f"Không thể khởi chạy kịch bản cập nhật Windows Portable: {e}")
             else:
                 return (False, f"Định dạng gói cài đặt '{installer_path.name}' không được hỗ trợ tự động trên Windows.")
 

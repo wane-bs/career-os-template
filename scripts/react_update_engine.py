@@ -18,12 +18,15 @@ import subprocess
 from pathlib import Path
 from typing import Dict, List, Set, Tuple, Any, Optional
 
-WORKSPACE_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(WORKSPACE_ROOT / "scripts"))
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
 
-from core.config import TemplateConfig
+from core.config import TemplateConfig, resolve_workspace_root
 from core.guardrails import DeterministicGuardrailEvaluator
 from core.sentinels import SSOTSentinel
+
+WORKSPACE_ROOT = resolve_workspace_root(SCRIPT_DIR.parent)
 
 try:
     from core.backup_manager import WorkspaceBackupManager

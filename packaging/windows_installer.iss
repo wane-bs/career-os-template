@@ -5,7 +5,7 @@
 #define MyAppName "CareerOS"
 #define MyAppVersion "2.1.0"
 #define MyAppPublisher "CareerOS Community"
-#define MyAppURL "https://github.com/example/career-os"
+#define MyAppURL "https://github.com/wane-bs/career-os-template"
 #define MyAppExeName "CareerOS.exe"
 
 [Setup]

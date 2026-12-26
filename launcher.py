@@ -14,6 +14,7 @@ import sys
 import time
 import socket
 import logging
+from logging.handlers import RotatingFileHandler
 import tempfile
 import traceback
 from pathlib import Path
@@ -185,7 +186,12 @@ class LauncherModeDispatcher:
         logging.basicConfig(
             level=logging.INFO,
             handlers=[
-                logging.FileHandler(str(log_file), encoding="utf-8"),
+                RotatingFileHandler(
+                    str(log_file),
+                    maxBytes=2 * 1024 * 1024,
+                    backupCount=2,
+                    encoding="utf-8",
+                ),
                 logging.StreamHandler(sys.stderr),
             ],
             format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
@@ -199,7 +205,6 @@ class LauncherModeDispatcher:
             sys.stderr.write(f"Error initializing MCP Server: {exc}\n")
             sys.exit(1)
 
-        server = create_mcp_server()
         if server is not None:
             server.run(transport="stdio")
         else:

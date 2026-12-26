@@ -186,7 +186,7 @@ class SSOTNormalizer:
         }
 
         # Parse YAML frontmatter
-        fm_match = re.match(r"^---\s*\n(.*?)\n---\s*\n(.*)$", content, re.DOTALL)
+        fm_match = re.match(r"^---\s*\r?\n(.*?)\r?\n---\s*\r?\n(.*)$", content, re.DOTALL)
         body = content
         if fm_match:
             fm_text = fm_match.group(1)
@@ -250,7 +250,7 @@ class SSOTNormalizer:
             "problem_statement": "",
         }
 
-        fm_match = re.match(r"^---\s*\n(.*?)\n---\s*\n(.*)$", content, re.DOTALL)
+        fm_match = re.match(r"^---\s*\r?\n(.*?)\r?\n---\s*\r?\n(.*)$", content, re.DOTALL)
         body = content
         if fm_match:
             fm_text = fm_match.group(1)
@@ -792,7 +792,7 @@ class SSOTNormalizer:
         system_instruction: str,
     ) -> Optional[Dict[str, Any]]:
         """Invokes Gemini REST API to reliably extract structured JSON from user text."""
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={api_key}"
+        url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
         schema_desc = json.dumps(target_schema, ensure_ascii=False, indent=2)
 
         payload = {
@@ -820,7 +820,7 @@ class SSOTNormalizer:
             req = urllib.request.Request(
                 url,
                 data=json.dumps(payload).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
+                headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
                 method="POST",
             )
             with urllib.request.urlopen(req, timeout=12) as resp:

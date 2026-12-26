@@ -76,7 +76,7 @@ class WorkspaceBackupManager:
                         else:
                             safe_dirs.append(d)
                             arcname = dir_path.relative_to(self.workspace_dir)
-                            zf.write(dir_path, arcname=str(arcname))
+                            zf.write(dir_path, arcname=arcname.as_posix())
                     dirs[:] = safe_dirs
 
                     for f in files:
@@ -88,7 +88,7 @@ class WorkspaceBackupManager:
                                 # Skip symlink escaping workspace boundary
                                 continue
                         arcname = file_path.relative_to(self.workspace_dir)
-                        zf.write(file_path, arcname=str(arcname))
+                        zf.write(file_path, arcname=arcname.as_posix())
         except Exception as err:
             if snapshot_path.exists():
                 try:

@@ -13,8 +13,10 @@ Mocked strictly with standard library without making live network calls.
 
 import io
 import os
+import re
 import sys
 import json
+import shutil
 import hashlib
 import tempfile
 import zipfile
@@ -452,6 +454,9 @@ class TestDevModeAndExecutionGuardrails(unittest.TestCase):
                 script_content = Path(script_path).read_text()
                 self.assertIn("kill -9", script_content)
                 self.assertIn("rm -rf", script_content)
+                Path(script_path).unlink(missing_ok=True)
+                for stage_match in re.findall(r'rm -rf "([^"]*careeros_stage_[^"]*)"', script_content):
+                    shutil.rmtree(stage_match, ignore_errors=True)
 
 
 if __name__ == "__main__":

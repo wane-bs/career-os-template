@@ -3,4 +3,5 @@ streamlit==1.67.0
 google-adk==2.15.0
 mcp==2.3.0
 keyring==25.7.0
+pyyaml==6.0.5
 

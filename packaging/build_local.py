@@ -105,6 +105,8 @@ class SmokeTestRunner:
                 [str(self.binary_path), "--smoke-test"],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=60,
                 check=False,
             )

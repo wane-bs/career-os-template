@@ -20,7 +20,24 @@ from pathlib import Path
 from typing import List, Dict, Tuple, Any, Optional, Union
 
 # Dynamic root resolution (Strict Zero-Local-Path Policy)
-PROJECT_ROOT: Path = Path(__file__).resolve().parent.parent.parent
+try:
+    from scripts.core.config import resolve_workspace_root, resolve_toolchain_binary
+except ImportError:
+    try:
+        from core.config import resolve_workspace_root, resolve_toolchain_binary
+    except ImportError:
+        def resolve_workspace_root(fallback_root: Path) -> Path:
+            env_home = os.environ.get("CAREER_OS_HOME", "").strip()
+            if env_home:
+                return Path(env_home).resolve()
+            if getattr(sys, "frozen", False):
+                return (Path.home() / "CareerOS_Workspace").resolve()
+            return fallback_root.resolve()
+
+        def resolve_toolchain_binary(binary_name: str) -> Optional[str]:
+            return shutil.which(binary_name)
+
+PROJECT_ROOT: Path = resolve_workspace_root(Path(__file__).resolve().parent.parent.parent)
 
 
 class UIConfigManager:
@@ -330,10 +347,24 @@ class EnvironmentTelemetrySentinel:
             except Exception:
                 pass
 
+        # Also inspect OS Secret Vault / Keyring (read-only status boolean)
+        if any(not api_status[k] for k in api_keys):
+            try:
+                try:
+                    from scripts.core.secret_vault import CompliantSecretVault
+                except ImportError:
+                    from core.secret_vault import CompliantSecretVault
+                vault = CompliantSecretVault()
+                for key in api_keys:
+                    if not api_status[key] and vault.get_secret(key):
+                        api_status[key] = True
+            except Exception:
+                pass
+
         detected_os = platform.system()
-        has_pdflatex = shutil.which("pdflatex") is not None
-        has_xelatex = shutil.which("xelatex") is not None
-        has_pdfinfo = shutil.which("pdfinfo") is not None
+        has_pdflatex = resolve_toolchain_binary("pdflatex") is not None
+        has_xelatex = resolve_toolchain_binary("xelatex") is not None
+        has_pdfinfo = resolve_toolchain_binary("pdfinfo") is not None
 
         missing_binaries: List[str] = []
         if not has_pdflatex:

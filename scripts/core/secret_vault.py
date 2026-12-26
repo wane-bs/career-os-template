@@ -37,7 +37,8 @@ class CompliantSecretVault:
     """
 
     SERVICE_NAME = "career-os-vault"
-    KNOWN_KEYS = ["GEMINI_API_KEY", "OPENAI_API_KEY", "STAGE_SIGNING_KEY"]
+    KNOWN_KEYS = ["GEMINI_API_KEY", "OPENAI_API_KEY", "STITCH_API_KEY", "STAGE_SIGNING_KEY"]
+    MAX_PII_CACHE_ENTRIES: int = 512
 
     _shared_ephemeral_store: Dict[str, str] = {}
     _shared_pii_vault: Dict[str, str] = {}
@@ -143,6 +144,27 @@ class CompliantSecretVault:
         self._reverse_pii_vault.clear()
         return status
 
+    def _next_pii_index(self, prefix: str) -> int:
+        """Returns the next monotonic placeholder index for the given prefix."""
+        max_idx = 0
+        for key in self._pii_vault:
+            if key.startswith(prefix) and key.endswith("]"):
+                suffix = key[len(prefix):-1]
+                if suffix.isdigit():
+                    max_idx = max(max_idx, int(suffix))
+        return max_idx + 1
+
+    def _store_pii_pair(self, placeholder: str, original: str) -> None:
+        """Stores a reversible PII mapping while capping cache growth."""
+        if placeholder not in self._pii_vault:
+            while len(self._pii_vault) >= self.MAX_PII_CACHE_ENTRIES:
+                oldest_placeholder = next(iter(self._pii_vault))
+                oldest_original = self._pii_vault.pop(oldest_placeholder, None)
+                if oldest_original is not None:
+                    self._reverse_pii_vault.pop(oldest_original, None)
+        self._pii_vault[placeholder] = original
+        self._reverse_pii_vault[original] = placeholder
+
     def mask_pii_payload(
         self,
         text: str,
@@ -161,8 +183,7 @@ class CompliantSecretVault:
             for original, placeholder in custom_replacements.items():
                 if original and original in masked:
                     mapping[placeholder] = original
-                    self._pii_vault[placeholder] = original
-                    self._reverse_pii_vault[original] = placeholder
+                    self._store_pii_pair(placeholder, original)
                     masked = masked.replace(original, placeholder)
 
         # 2. Email masking with collision prevention
@@ -172,10 +193,9 @@ class CompliantSecretVault:
             if em in self._reverse_pii_vault:
                 placeholder = self._reverse_pii_vault[em]
             else:
-                existing_email_count = len([k for k in self._pii_vault if k.startswith("[MASKED_EMAIL_")])
-                placeholder = f"[MASKED_EMAIL_{existing_email_count + 1}]"
-                self._pii_vault[placeholder] = em
-                self._reverse_pii_vault[em] = placeholder
+                next_idx = self._next_pii_index("[MASKED_EMAIL_")
+                placeholder = f"[MASKED_EMAIL_{next_idx}]"
+                self._store_pii_pair(placeholder, em)
 
             mapping[placeholder] = em
             masked = masked.replace(em, placeholder)
@@ -193,10 +213,9 @@ class CompliantSecretVault:
                 if ph in self._reverse_pii_vault:
                     placeholder = self._reverse_pii_vault[ph]
                 else:
-                    existing_phone_count = len([k for k in self._pii_vault if k.startswith("[MASKED_PHONE_")])
-                    placeholder = f"[MASKED_PHONE_{existing_phone_count + 1}]"
-                    self._pii_vault[placeholder] = ph
-                    self._reverse_pii_vault[ph] = placeholder
+                    next_idx = self._next_pii_index("[MASKED_PHONE_")
+                    placeholder = f"[MASKED_PHONE_{next_idx}]"
+                    self._store_pii_pair(placeholder, ph)
 
                 mapping[placeholder] = ph
                 masked = masked.replace(ph, placeholder)

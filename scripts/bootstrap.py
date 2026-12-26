@@ -10,14 +10,16 @@ Supports dynamic CLI flags and custom template.config.json.
 import sys
 import re
 import argparse
-import subprocess
 from pathlib import Path
 from typing import Dict, List, Tuple, Optional
 
-WORKSPACE_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(WORKSPACE_ROOT / "scripts"))
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
 
-from core.config import TemplateConfig
+from core.config import TemplateConfig, resolve_workspace_root
+
+WORKSPACE_ROOT = resolve_workspace_root(SCRIPT_DIR.parent)
 
 
 class BootstrapEngine:
@@ -72,20 +74,20 @@ class BootstrapEngine:
         return results
 
     def run_sentinels(self) -> bool:
-        """Execute post-bootstrap validation suite."""
+        """Execute post-bootstrap validation suite in-process."""
         print("\n" + "=" * 70)
         print("🛡️ RUNNING POST-BOOTSTRAP SENTINEL SUITE")
         print("=" * 70)
 
-        ssot_script = self.workspace_root / "scripts" / "validate_ssot.py"
-        res1 = subprocess.run([sys.executable, str(ssot_script)], cwd=str(self.workspace_root))
-        if res1.returncode != 0:
+        from core.sentinels import SSOTSentinel, CVRulesSentinel
+
+        ssot_sentinel = SSOTSentinel(self.workspace_root, config=self.config)
+        if not ssot_sentinel.run_audit():
             print("❌ Post-bootstrap SSOT validation failed!")
             return False
 
-        rules_script = self.workspace_root / "scripts" / "validate_cv_rules.py"
-        res2 = subprocess.run([sys.executable, str(rules_script)], cwd=str(self.workspace_root))
-        if res2.returncode != 0:
+        rules_sentinel = CVRulesSentinel(self.workspace_root, config=self.config)
+        if not rules_sentinel.run_audit():
             print("❌ Post-bootstrap CV rules validation failed!")
             return False
 

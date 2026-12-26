@@ -23,7 +23,13 @@ import argparse
 import subprocess
 from pathlib import Path
 
-WORKSPACE_ROOT = Path(__file__).resolve().parent.parent
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from core.config import resolve_workspace_root, resolve_toolchain_binary
+
+WORKSPACE_ROOT = resolve_workspace_root(SCRIPT_DIR.parent)
 CV_DIR = WORKSPACE_ROOT / "cv"
 DIST_PDF_DIR = WORKSPACE_ROOT / "dist" / "pdf"
 DIST_AUX_DIR = WORKSPACE_ROOT / "dist" / "aux"
@@ -48,13 +54,18 @@ def move_auxiliary_files(tex_stem):
                     pass
 
 def check_pdf_page_count(pdf_path):
+    pdfinfo_bin = resolve_toolchain_binary("pdfinfo") or "pdfinfo"
     try:
         res = subprocess.run(
-            ["pdfinfo", str(pdf_path)],
+            [pdfinfo_bin, str(pdf_path)],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
+            stdin=subprocess.DEVNULL,
             text=True,
-            check=True
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+            check=True,
         )
         for line in res.stdout.splitlines():
             if line.startswith("Pages:"):
@@ -76,8 +87,9 @@ def compile_tex_file(tex_path, output_stem=None):
     print(f"\n⚙️  COMPILING: {tex_path.name}")
     print(f"🎯 Output Target: {DIST_PDF_DIR / f'{target_stem}.pdf'}")
 
+    pdflatex_bin = resolve_toolchain_binary("pdflatex") or "pdflatex"
     cmd = [
-        "pdflatex",
+        pdflatex_bin,
         "-interaction=nonstopmode",
         f"-jobname={target_stem}",
         f"-output-directory={DIST_PDF_DIR}",
@@ -86,8 +98,28 @@ def compile_tex_file(tex_path, output_stem=None):
 
     try:
         # 2 passes to resolve cross-references correctly
-        subprocess.run(cmd, cwd=str(WORKSPACE_ROOT), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        res2 = subprocess.run(cmd, cwd=str(WORKSPACE_ROOT), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        subprocess.run(
+            cmd,
+            cwd=str(WORKSPACE_ROOT),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            stdin=subprocess.DEVNULL,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=90,
+        )
+        res2 = subprocess.run(
+            cmd,
+            cwd=str(WORKSPACE_ROOT),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            stdin=subprocess.DEVNULL,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=90,
+        )
 
         pdf_output = DIST_PDF_DIR / f"{target_stem}.pdf"
         move_auxiliary_files(target_stem)
@@ -133,19 +165,19 @@ def compile_with_payload(payload_path, template_path=None, output_stem=None):
     rendered_stem = output_stem or f"{tmpl.stem}_tailored"
     rendered_tex_path = DIST_AUX_DIR / f"{rendered_stem}.tex"
 
-    tailor_script = WORKSPACE_ROOT / "scripts" / "tailor_pipeline.py"
-    render_cmd = [
-        sys.executable,
-        str(tailor_script),
-        "--payload", str(payload_path),
-        "--template", str(tmpl),
-        "--output", str(rendered_tex_path)
-    ]
-
-    res = subprocess.run(render_cmd, cwd=str(WORKSPACE_ROOT), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    if res.returncode != 0:
-        print("❌ Error in tailor_pipeline rendering:")
-        print(res.stderr)
+    try:
+        payload_data = json.loads(payload_path.read_text(encoding="utf-8"))
+        from tailor_pipeline import TailorEngine
+        engine = TailorEngine(WORKSPACE_ROOT)
+        is_valid, rendered_tex, errors = engine.tailor_latex_template(tmpl, payload_data)
+        if not is_valid:
+            print("❌ Error in tailor_pipeline rendering:")
+            for err in errors:
+                print(f"  • {err}")
+            return False
+        rendered_tex_path.write_text(rendered_tex, encoding="utf-8")
+    except Exception as exc:
+        print(f"❌ Error in tailor_pipeline rendering: {exc}")
         return False
 
     print(f"✅ Tailored LaTeX generated successfully at {rendered_tex_path.name}")

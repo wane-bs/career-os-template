@@ -140,7 +140,9 @@ def create_mcp_server(
             else tailored_payload
         )
 
-        sys.path.insert(0, str(work_dir / "scripts"))
+        scripts_path_str = str(work_dir / "scripts")
+        if scripts_path_str not in sys.path:
+            sys.path.insert(0, scripts_path_str)
         from tailor_pipeline import TailorEngine
 
         engine = TailorEngine(work_dir, config=config)
@@ -254,7 +256,9 @@ def create_mcp_server(
             if not target_tex.exists():
                 target_tex = work_dir / "cv" / "Harvard_Master_Resume.template.tex"
 
-        sys.path.insert(0, str(work_dir / "scripts"))
+        scripts_path_str = str(work_dir / "scripts")
+        if scripts_path_str not in sys.path:
+            sys.path.insert(0, scripts_path_str)
         import compile_cv as compiler
 
         success = compiler.compile_tex_file(target_tex)
@@ -319,12 +323,23 @@ def generate_desktop_mcp_config(
     }
 
 
-# Singleton instance for direct execution
-mcp_server = create_mcp_server() if FastMCP is not None else None
+# Lazy singleton accessor to avoid eager FastMCP/Keyring initialization on import
+_mcp_server_singleton: Any = None
+
+
+def __getattr__(name: str) -> Any:
+    global _mcp_server_singleton
+    if name == "mcp_server":
+        if _mcp_server_singleton is None and FastMCP is not None:
+            _mcp_server_singleton = create_mcp_server()
+        return _mcp_server_singleton
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 if __name__ == "__main__":
-    if mcp_server is not None:
-        mcp_server.run(transport="stdio")
+    srv = create_mcp_server() if FastMCP is not None else None
+    if srv is not None:
+        srv.run(transport="stdio")
     else:
         print("Error: MCP SDK not installed.", file=sys.stderr)
         sys.exit(1)

@@ -13,6 +13,69 @@ import json
 from pathlib import Path
 from typing import Dict, List, Tuple, Any, Optional
 
+WORKSPACE_ALLOWED_FILES = {
+    "template.config.json",
+    ".env.example",
+    "RULE.template.md",
+    "RULE.md",
+    "README.md",
+    "PUBLISH_GUIDE.md",
+    "ui_app.py",
+    "launcher.py",
+}
+
+WORKSPACE_ALLOWED_DIRS = {
+    "cv",
+    "metadata",
+    ".agents",
+    "scripts",
+    "docs",
+}
+
+
+def resolve_workspace_root(fallback_root: Path) -> Path:
+    """Resolves writable workspace root dynamically for dev and frozen runtimes."""
+    env_home = os.environ.get("CAREER_OS_HOME", "").strip()
+    if env_home:
+        return Path(env_home).resolve()
+    if getattr(sys, "frozen", False):
+        return (Path.home() / "CareerOS_Workspace").resolve()
+    return fallback_root.resolve()
+
+
+def resolve_toolchain_binary(binary_name: str) -> Optional[str]:
+    """Finds LaTeX/Poppler binaries on PATH or standard OS-specific install locations."""
+    found = shutil.which(binary_name)
+    if found:
+        return found
+
+    extra_dirs: List[str] = []
+    if sys.platform == "darwin":
+        extra_dirs = [
+            "/Library/TeX/texbin",
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+            "/usr/texbin",
+        ]
+    elif sys.platform == "win32":
+        local_app = os.environ.get("LOCALAPPDATA", "")
+        prog_files = os.environ.get("ProgramFiles", "")
+        prog_files_x86 = os.environ.get("ProgramFiles(x86)", "")
+        for base in (local_app, prog_files, prog_files_x86):
+            if not base:
+                continue
+            extra_dirs.extend([
+                os.path.join(base, "Programs", "MiKTeX", "miktex", "bin", "x64"),
+                os.path.join(base, "MiKTeX", "miktex", "bin", "x64"),
+                os.path.join(base, "poppler", "Library", "bin"),
+                os.path.join(base, "poppler", "bin"),
+            ])
+
+    existing_dirs = [d for d in extra_dirs if os.path.isdir(d)]
+    if existing_dirs:
+        return shutil.which(binary_name, path=os.pathsep.join(existing_dirs))
+    return None
+
 IS_FROZEN: bool = getattr(sys, "frozen", False)
 
 if IS_FROZEN:
@@ -46,10 +109,11 @@ def ensure_workspace(
     is_separate = b_dir != w_dir
 
     if (is_separate and not target_config.exists()) or force_copy:
-        ignored_names = {".git", "__pycache__", ".venv", "venv", "dist", ".pytest_cache", ".backups"}
         if b_dir.exists():
             for item in b_dir.iterdir():
-                if item.name in ignored_names:
+                is_allowed_file = item.is_file() and item.name in WORKSPACE_ALLOWED_FILES
+                is_allowed_dir = item.is_dir() and item.name in WORKSPACE_ALLOWED_DIRS
+                if not (is_allowed_file or is_allowed_dir):
                     continue
                 dest_item = w_dir / item.name
                 if not dest_item.exists() or force_copy:
@@ -57,7 +121,9 @@ def ensure_workspace(
                         shutil.copytree(
                             item,
                             dest_item,
-                            ignore=shutil.ignore_patterns(".git", "__pycache__", ".venv", "venv", "dist", ".pytest_cache"),
+                            ignore=shutil.ignore_patterns(
+                                ".git", "__pycache__", "*.pyc", ".venv", "venv", "dist", ".pytest_cache", ".backups"
+                            ),
                             dirs_exist_ok=True,
                         )
                     else:

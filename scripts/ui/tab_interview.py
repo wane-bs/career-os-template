@@ -507,7 +507,7 @@ class QuestionGenerator:
             f"Do not include any Markdown fences like ```json, only return raw JSON."
         )
 
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={api_key}"
+        url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
         payload_data = {
             "contents": [{"parts": [{"text": prompt_text}]}],
             "generationConfig": {"temperature": 0.7, "maxOutputTokens": 1024},
@@ -518,7 +518,7 @@ class QuestionGenerator:
             req = urllib.request.Request(
                 url,
                 data=req_data,
-                headers={"Content-Type": "application/json"},
+                headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
                 method="POST",
             )
             with urllib.request.urlopen(req, timeout=20) as resp:
@@ -580,7 +580,17 @@ class InterviewTabController:
         self.notes_mgr = InterviewNotesManager()
 
     def _resolve_gemini_api_key(self) -> Optional[str]:
-        """Resolves GEMINI_API_KEY from environment or .env without exposing secret values."""
+        """Resolves GEMINI_API_KEY from OS Secret Vault, environment, or .env without exposing secrets."""
+        try:
+            try:
+                from scripts.core.secret_vault import CompliantSecretVault
+            except ImportError:
+                from core.secret_vault import CompliantSecretVault
+            vault_key = CompliantSecretVault().get_secret("GEMINI_API_KEY")
+            if vault_key and not vault_key.startswith("your_") and not vault_key.startswith("placeholder"):
+                return vault_key.strip()
+        except Exception:
+            pass
         key = os.environ.get("GEMINI_API_KEY")
         if key and not key.startswith("your_") and not key.startswith("placeholder"):
             return key.strip()

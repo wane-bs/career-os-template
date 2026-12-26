@@ -37,6 +37,15 @@ except ImportError:
         AIMode = None  # type: ignore
 
 try:
+    from scripts.core.config import resolve_toolchain_binary
+except ImportError:
+    try:
+        from core.config import resolve_toolchain_binary
+    except ImportError:
+        def resolve_toolchain_binary(binary_name: str) -> Optional[str]:
+            return shutil.which(binary_name)
+
+try:
     from scripts.ui.shared import (
         PROJECT_ROOT,
         run_script_safe,
@@ -207,11 +216,14 @@ ats_target_keywords: []
         Returns: (success: bool, stdout: str, stderr: str, pdf_path: Optional[Path])
         """
         # Pre-flight LaTeX compiler check
-        has_latex = shutil.which("pdflatex") is not None or shutil.which("xelatex") is not None
+        has_latex = (
+            resolve_toolchain_binary("pdflatex") is not None
+            or resolve_toolchain_binary("xelatex") is not None
+        )
         if not has_latex:
             msg = (
                 "Trình biên dịch LaTeX (pdflatex hoặc xelatex) chưa được cài đặt trên hệ thống. "
-                "Vui lòng cài đặt TexLive để biên dịch PDF: 'sudo apt-get install texlive-latex-base texlive-latex-extra'."
+                "Vui lòng cài đặt TeX Live / MiKTeX / BasicTeX cùng Poppler (xem hướng dẫn Strategy B ở sidebar) để biên dịch PDF."
             )
             return False, "", msg, None
 
@@ -372,8 +384,8 @@ ats_target_keywords: []
         has_latex = (
             telemetry.get("has_pdflatex")
             or telemetry.get("has_xelatex")
-            or shutil.which("pdflatex") is not None
-            or shutil.which("xelatex") is not None
+            or resolve_toolchain_binary("pdflatex") is not None
+            or resolve_toolchain_binary("xelatex") is not None
         )
 
         if not has_latex:

@@ -479,21 +479,40 @@ ats_target_keywords: {json.dumps(jd_matrix['ats_keywords'], ensure_ascii=False)}
         print("\n🖨️ [Step 4/4] Executing Deterministic Compiler & Page Count Sentinel...")
         compiler_script = root_dir / "scripts" / "compile_cv.py"
         if compiler_script.exists():
-            import subprocess
             output_stem = f"{company}_{role}_Resume"
-            cmd = [
-                sys.executable,
-                str(compiler_script),
-                "--payload", str(payload_file),
-                "--output-name", output_stem
-            ]
-            res = subprocess.run(cmd, cwd=root_dir, capture_output=True, text=True)
-            if res.returncode == 0:
-                print(f"   ✨ SUCCESS: Harvard 1-Page Resume compiled at dist/pdf/{output_stem}.pdf")
-                pdf_out = f"dist/pdf/{output_stem}.pdf"
+            if getattr(sys, "frozen", False):
+                scripts_str = str(root_dir / "scripts")
+                if scripts_str not in sys.path:
+                    sys.path.insert(0, scripts_str)
+                import compile_cv as compiler
+                if compiler.compile_with_payload(payload_file, output_stem=output_stem):
+                    print(f"   ✨ SUCCESS: Harvard 1-Page Resume compiled at dist/pdf/{output_stem}.pdf")
+                    pdf_out = f"dist/pdf/{output_stem}.pdf"
+                else:
+                    print("   ⚠️ Compilation completed with notes (in-process mode).")
             else:
-                print("   ⚠️ Compilation completed with notes:")
-                print("  ", res.stdout.strip())
+                import subprocess
+                cmd = [
+                    sys.executable,
+                    str(compiler_script),
+                    "--payload", str(payload_file),
+                    "--output-name", output_stem
+                ]
+                res = subprocess.run(
+                    cmd,
+                    cwd=root_dir,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=120,
+                )
+                if res.returncode == 0:
+                    print(f"   ✨ SUCCESS: Harvard 1-Page Resume compiled at dist/pdf/{output_stem}.pdf")
+                    pdf_out = f"dist/pdf/{output_stem}.pdf"
+                else:
+                    print("   ⚠️ Compilation completed with notes:")
+                    print("  ", res.stdout.strip())
         else:
             print("   ℹ️ compile_cv.py not found in current directory; payload ready for compilation.")
 

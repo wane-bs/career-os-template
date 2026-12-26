@@ -9,10 +9,13 @@ build/
 dist/pdf/
 dist/aux/
 .backups/
+*.bak/
+career_os.log*
 
 # Python cache & virtualenvs
 __pycache__/
 *.py[cod]
+*$py.class
 .venv/
 venv/
 
@@ -28,8 +31,13 @@ venv/
 # OS files
 .DS_Store
 Thumbs.db
+Desktop.ini
 
 # Package build artifacts
 *.egg-info/
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 uv.lock

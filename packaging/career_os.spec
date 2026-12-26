@@ -22,6 +22,7 @@ hiddenimports = [
     "streamlit.web.cli",
     "streamlit.runtime.scriptrunner.magic_funcs",
     "keyring",
+    "yaml",
     "scripts.core.config",
     "scripts.core.version",
     "scripts.core.updater",
@@ -33,6 +34,9 @@ hiddenimports = [
     "scripts.core.adk_orchestrator",
     "scripts.core.mcp_server",
     "scripts.core.backup_manager",
+    "scripts.core.skill_manager",
+    "scripts.core.pdk_cli",
+    "scripts.core.ssot_normalizer",
     "scripts.ui.shared",
     "scripts.ui.tab_ssot",
     "scripts.ui.tab_cv_compiler",
@@ -66,7 +70,7 @@ def safe_collect_data(pkg: str):
     except Exception:
         return []
 
-for pkg in ["streamlit", "google-adk", "google.adk", "google-genai", "google.genai", "mcp", "keyring"]:
+for pkg in ["streamlit", "google-adk", "google.adk", "google-genai", "google.genai", "mcp", "keyring", "pyyaml"]:
     datas += safe_copy_metadata(pkg)
 
 datas += safe_collect_data("streamlit")
@@ -115,7 +119,23 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["tkinter", "matplotlib", "scipy"],
+    excludes=[
+        "tkinter",
+        "matplotlib",
+        "scipy",
+        "pytest",
+        "_pytest",
+        "pip",
+        "wheel",
+        "pyinstaller",
+        "PyInstaller",
+        "IPython",
+        "jupyter",
+        "notebook",
+        "sphinx",
+        "docutils",
+        "pydoc_data",
+    ],
     win_no_prefer_redirects=False,
     win_private_assemblies=False,
     cipher=block_cipher,

@@ -65,7 +65,7 @@ class PDKSkillValidator:
         except Exception as e:
             return False, [f"Failed to read SKILL.md: {e}"], {}
 
-        frontmatter_match = re.match(r"^---\s*\n(.*?)\n---\s*\n(.*)$", content, re.DOTALL)
+        frontmatter_match = re.match(r"^---\s*\r?\n(.*?)\r?\n---\s*\r?\n(.*)$", content, re.DOTALL)
         if not frontmatter_match:
             return False, ["Invalid SKILL.md format: Missing YAML frontmatter delimited by '---'."], {}
 
@@ -147,7 +147,7 @@ class SkillManager:
 
                 skill_info = {
                     "name": child.name,
-                    "path": str(child.relative_to(self.workspace_dir)),
+                    "path": child.relative_to(self.workspace_dir).as_posix(),
                     "version": str(metadata.get("version", "1.0.0")),
                     "author": str(metadata.get("author", "Community")),
                     "description": str(metadata.get("description", "")),

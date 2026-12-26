@@ -24,6 +24,7 @@ class AbstractSentinel(ABC):
         self.workspace_root = workspace_root
         self.config = config or TemplateConfig(workspace_root / "template.config.json")
         self.errors: List[str] = []
+        self.warnings: List[str] = []
 
     @abstractmethod
     def run_audit(self) -> bool:
@@ -85,7 +86,7 @@ class SSOTSentinel(AbstractSentinel):
                     continue
                 try:
                     text = md_file.read_text(encoding="utf-8")
-                    fm_match = re.match(r"^---\s*\n(.*?)\n---\s*\n(.*)$", text, re.DOTALL)
+                    fm_match = re.match(r"^---\s*\r?\n(.*?)\r?\n---\s*\r?\n(.*)$", text, re.DOTALL)
                     if fm_match:
                         fm_text, body = fm_match.groups()
                         for line in fm_text.splitlines():
@@ -365,7 +366,7 @@ class CVRulesSentinel(AbstractSentinel):
                     continue
                 try:
                     content = md_file.read_text(encoding="utf-8")
-                    fm_match = re.match(r"^---\s*\n(.*?)\n---\s*\n", content, re.DOTALL)
+                    fm_match = re.match(r"^---\s*\r?\n(.*?)\r?\n---\s*\r?\n", content, re.DOTALL)
                     if not fm_match:
                         self.errors.append(f"Missing YAML Frontmatter in {md_file.name}")
                         continue

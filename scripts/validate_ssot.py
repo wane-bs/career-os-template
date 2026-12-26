@@ -12,11 +12,14 @@ import argparse
 from pathlib import Path
 
 # Setup Python module search path
-WORKSPACE_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(WORKSPACE_ROOT / "scripts"))
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
 
 from core.sentinels import SSOTSentinel
-from core.config import TemplateConfig
+from core.config import TemplateConfig, resolve_workspace_root
+
+WORKSPACE_ROOT = resolve_workspace_root(SCRIPT_DIR.parent)
 
 
 def main() -> int:

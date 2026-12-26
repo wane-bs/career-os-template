@@ -14,23 +14,40 @@ import sys
 import json
 import uuid
 import hashlib
+import importlib.util
 from pathlib import Path
 from typing import Dict, List, Tuple, Any, Optional, Union, Callable
 
+# Zero-overhead availability check; defer importing google.adk until runtime use
 try:
-    from google.adk.agents import LlmAgent, LoopAgent
-    from google.adk.tools import FunctionTool, BaseTool
-    from google.adk.agents.context import Context
-    from google.adk.models.llm_request import LlmRequest
-    ADK_AVAILABLE = True
-except ImportError:
-    LlmAgent = None
-    LoopAgent = None
-    FunctionTool = None
-    BaseTool = None
-    Context = None
-    LlmRequest = None
+    ADK_AVAILABLE: bool = importlib.util.find_spec("google.adk") is not None
+except (ImportError, ModuleNotFoundError, ValueError):
     ADK_AVAILABLE = False
+
+LlmAgent = None
+LoopAgent = None
+FunctionTool = None
+BaseTool = None
+Context = None
+LlmRequest = None
+
+
+def _load_adk_classes() -> Tuple[Any, Any, Any]:
+    """Lazily imports Google ADK classes on demand and caches them module-wide."""
+    global LlmAgent, LoopAgent, FunctionTool, ADK_AVAILABLE
+    if LlmAgent is not None and LoopAgent is not None and FunctionTool is not None:
+        return LlmAgent, LoopAgent, FunctionTool
+    try:
+        from google.adk.agents import LlmAgent as _LlmAgent, LoopAgent as _LoopAgent
+        from google.adk.tools import FunctionTool as _FunctionTool
+        LlmAgent = _LlmAgent
+        LoopAgent = _LoopAgent
+        FunctionTool = _FunctionTool
+        ADK_AVAILABLE = True
+        return LlmAgent, LoopAgent, FunctionTool
+    except ImportError:
+        ADK_AVAILABLE = False
+        return None, None, None
 
 from .config import TemplateConfig, WORKSPACE_DIR, ensure_workspace
 from .secret_vault import CompliantSecretVault
@@ -54,13 +71,14 @@ class ADKWorkflowAdapter:
     @classmethod
     def wrap_loop_agent(cls, name: str, sub_agents: List[Any], max_iterations: int = 5) -> Any:
         """Wraps sub_agents in LoopAgent while suppressing upstream transitional deprecation warnings."""
-        if LoopAgent is None:
+        _, loop_agent_cls, _ = _load_adk_classes()
+        if loop_agent_cls is None:
             return sub_agents[0] if sub_agents else None
 
         import warnings
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", category=DeprecationWarning, message=".*LoopAgent is deprecated.*")
-            return LoopAgent(
+            return loop_agent_cls(
                 name=name,
                 sub_agents=sub_agents,
                 max_iterations=max_iterations,
@@ -88,7 +106,7 @@ class CoreToolRegistry:
             "tool": "validate_ssot",
             "success": bool(success),
             "errors": sentinel.errors,
-            "warnings": sentinel.warnings,
+            "warnings": getattr(sentinel, "warnings", []),
         }
 
     def tailor_pipeline(
@@ -98,7 +116,9 @@ class CoreToolRegistry:
         stage_token: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Tailors LaTeX resume bullets against SSOT grounding constraints."""
-        sys.path.insert(0, str(self.workspace_dir / "scripts"))
+        scripts_str = str(self.workspace_dir / "scripts")
+        if scripts_str not in sys.path:
+            sys.path.insert(0, scripts_str)
         try:
             from tailor_pipeline import TailorEngine
             engine = TailorEngine(self.workspace_dir, config=self.config)
@@ -146,7 +166,9 @@ class CoreToolRegistry:
         stage_token: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Compiles LaTeX source to PDF ensuring aux file isolation and single-page strictness."""
-        sys.path.insert(0, str(self.workspace_dir / "scripts"))
+        scripts_str = str(self.workspace_dir / "scripts")
+        if scripts_str not in sys.path:
+            sys.path.insert(0, scripts_str)
         try:
             import compile_cv as compiler
             target = (
@@ -173,14 +195,15 @@ class CoreToolRegistry:
 
     def export_adk_tools(self) -> List[Any]:
         """Exports tools as ADK FunctionTool instances."""
-        if not ADK_AVAILABLE or FunctionTool is None:
+        _, _, fn_tool_cls = _load_adk_classes()
+        if not ADK_AVAILABLE or fn_tool_cls is None:
             return []
 
         return [
-            FunctionTool(self.validate_ssot),
-            FunctionTool(self.tailor_pipeline),
-            FunctionTool(self.validate_cv_rules),
-            FunctionTool(self.compile_cv),
+            fn_tool_cls(self.validate_ssot),
+            fn_tool_cls(self.tailor_pipeline),
+            fn_tool_cls(self.validate_cv_rules),
+            fn_tool_cls(self.compile_cv),
         ]
 
 
@@ -332,7 +355,8 @@ class AIProviderGateway:
         max_iterations: int = 5,
     ) -> Any:
         """Constructs an ADK LlmAgent or LoopAgent with registered tools and lifecycle hooks."""
-        if not ADK_AVAILABLE:
+        llm_agent_cls, _, _ = _load_adk_classes()
+        if not ADK_AVAILABLE or llm_agent_cls is None:
             raise RuntimeError("google-adk is not installed or importable.")
 
         api_key = self.vault.get_secret("GEMINI_API_KEY")
@@ -358,7 +382,7 @@ class AIProviderGateway:
         if skills_context:
             instruction_parts.append(f"\n{skills_context}\n")
 
-        llm_agent = LlmAgent(
+        llm_agent = llm_agent_cls(
             name=name,
             model=model,
             instruction="".join(instruction_parts),

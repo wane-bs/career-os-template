@@ -488,7 +488,19 @@ class TestADKOrchestratorAndMCP(unittest.TestCase):
             self.assertTrue(d3["success"])
             self.assertEqual(d3["stage"], "S3")
 
-        asyncio.run(run_lifecycle())
+        tailored_out = TEMPLATE_ROOT / "dist" / "aux" / "Harvard_Master_Resume_tailored.tex"
+        existed_before = tailored_out.exists()
+        try:
+            asyncio.run(run_lifecycle())
+        finally:
+            if not existed_before and tailored_out.exists():
+                tailored_out.unlink(missing_ok=True)
+            for parent_dir in (TEMPLATE_ROOT / "dist" / "aux", TEMPLATE_ROOT / "dist"):
+                try:
+                    if parent_dir.exists() and not any(parent_dir.iterdir()):
+                        parent_dir.rmdir()
+                except OSError:
+                    pass
 
     def test_mcp_get_ssot_context_rejects_tampered_token(self):
         """Assert get_ssot_context strictly rejects an invalid/tampered token."""

@@ -14,12 +14,15 @@ from pathlib import Path
 from dataclasses import dataclass
 from typing import Dict, List, Tuple, Any, Optional, Union
 
-WORKSPACE_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(WORKSPACE_ROOT / "scripts"))
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
 
-from core.config import TemplateConfig
+from core.config import TemplateConfig, resolve_workspace_root
 from core.latex_adapter import LaTeXSafeAdapter
 from core.guardrails import DeterministicGuardrailEvaluator
+
+WORKSPACE_ROOT = resolve_workspace_root(SCRIPT_DIR.parent)
 
 
 @dataclass
@@ -52,7 +55,7 @@ class TailorEngine:
                 continue
             try:
                 content = md_file.read_text(encoding="utf-8")
-                fm_match = re.match(r"^---\s*\n(.*?)\n---\s*\n(.*)$", content, re.DOTALL)
+                fm_match = re.match(r"^---\s*\r?\n(.*?)\r?\n---\s*\r?\n(.*)$", content, re.DOTALL)
                 if not fm_match:
                     continue
 
