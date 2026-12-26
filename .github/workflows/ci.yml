@@ -43,8 +43,10 @@ jobs:
 
       - name: Dependency Security Audit (pip-audit)
         run: |
-          # Strict CVE audit for direct and transitive dependencies
-          pip-audit -r requirements.txt --strict
+          # Strict CVE audit for direct and transitive dependencies.
+          # Temporary exception: CVE-2026-137940 affects pillow==13.0.0 (transitive via streamlit);
+          # no fix version is published on PyPI yet (latest is 13.0.0). Remove once pillow>=13.1.0 is available.
+          pip-audit -r requirements.txt --strict --ignore-vuln CVE-2026-137940
 
       - name: 1. Run Automated Security & Architecture Test Suite
         run: |
