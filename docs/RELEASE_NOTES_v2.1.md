@@ -57,14 +57,22 @@ We are thrilled to announce the official release of **CareerOS Architecture v2.1
   - **Tab 3: Interview Prep (`tab_interview.py`)**: STAR Behavioral question generator, technical architecture drills, 60-day roadmaps, Gemini AI question expansion, and persistent interview notes (`iv_` key prefix isolation).
 - **Visual Stage Token Chain Tracker (`render_stage_token_chain`)**: 4-column visual indicator displaying cryptographic verification badges for S0, S1, S2, and S3.
 
-### 7. 🧪 Comprehensive 59-Test Suite & Security Guardrails
-- **59 Verified Unit Tests** across 6 test modules in `tests/`:
+### 7. 🧪 Comprehensive 139-Test Suite & Security Guardrails
+- **139 Verified Unit Tests** across 14 test modules in `tests/`:
+  - `test_backup_manager.py` (10 tests): Snapshot backups and safe restore.
   - `test_bootstrap_dynamics.py` (3 tests): Dynamic parameter replacement, LaTeX URL escaping, metric extraction.
-  - `test_core_architecture.py` (24 tests): Stage JWT, SecretVault, ADK, FastMCP, PII masking/restoration.
+  - `test_campaign_tracker_xom.py` (9 tests): Longitudinal profile revisions, priority scoring, HR SLA, 4-round funnel, keyword ROI, CSV safety.
+  - `test_core_architecture.py` (26 tests): Stage JWT, SecretVault, ADK, FastMCP, PII masking/restoration.
+  - `test_database_engine.py` (11 tests): SQLite WAL + FTS5 BM25 engine, hash-chained audit log, path/secret guardrails.
+  - `test_human_writing_and_coordination.py` (6 tests): Anti-AI-tell scrub, Harvard verb polish, numeric invariance.
   - `test_integration_pipeline.py` (8 tests): Complete cryptographic pipeline chain, prompt bridge, process/storage adapters.
+  - `test_pdk_skill_manager.py` (9 tests): PDK skill scaffolding, auditing, and registry management.
   - `test_security_leakage.py` (5 tests): Zero-Leakage guardrails (zero local paths, zero personal PII, zero secrets).
+  - `test_ssot_autofill.py` (5 tests): Natural language SSOT autofill parsing and normalization.
+  - `test_system_optimization.py` (6 tests): Lazy loading, cross-platform path hardening, performance guards.
   - `test_ui_apptest.py` (7 tests): Streamlit AppTest simulation and resilience checks.
   - `test_ui_smoke.py` (12 tests): UI module exports, mock lifecycle, anti-path traversal, widget key isolation.
+  - `test_updater.py` (22 tests): Semantic version checks, SHA-256 verification, and safe update flows.
 - Strict Zero-Leakage: Zero concrete PII, zero local absolute paths, zero hardcoded API keys.
 
 ---
@@ -79,7 +87,7 @@ We are thrilled to announce the official release of **CareerOS Architecture v2.1
 - `feat(core)`: Implement Google ADK orchestrator `scripts/core/adk_orchestrator.py` supporting BYOK, FastMCP, and Prompt Bridge modes.
 - `feat(core)`: Implement FastMCP stdio server `scripts/core/mcp_server.py` with 4 cryptographic tools and anti-path traversal guardrails.
 - `feat(ui)`: Implement Streamlit production UI `ui_app.py` and modular tabs in `scripts/ui/` (`tab_ssot.py`, `tab_cv_compiler.py`, `tab_interview.py`, `shared.py`).
-- `test(suite)`: Expand test suite to 59 tests covering dynamics, core architecture, integration pipeline, security leakage, and UI smoke/AppTest.
+- `test(suite)`: Expand test suite to 139 tests across 14 modules covering dynamics, core architecture, SQLite FTS5, campaign analytics, human writing, integration pipeline, security leakage, updater, and UI smoke/AppTest.
 - `docs(v2.1)`: Comprehensive documentation overhaul across `README.md`, `PUBLISH_GUIDE.md`, `docs/README.md`, `docs/SYSTEM_GUIDE.md`, `RULE.template.md`, and agent protocols.
 
 ---
@@ -96,7 +104,7 @@ git clone https://github.com/YOUR_ACCOUNT/career-os.git
 cd career-os
 pip install -r requirements.txt
 
-# Run the 59-test suite
+# Run the 139-test suite
 python3 -m unittest discover tests/ -v
 
 # Run the launcher smoke test

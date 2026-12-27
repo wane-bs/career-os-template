@@ -61,7 +61,29 @@ class ApplicationContextParser:
     """Parses application metadata, JD matrix, and tailored payload safely."""
 
     @staticmethod
-    def parse_yaml_frontmatter(content: str) -> Tuple[Dict[str, Any], str]:
+    def _strip_yaml_inline_comment(raw_val: str) -> str:
+        """Removes unquoted trailing YAML comments (# ...) while preserving quoted '#' chars."""
+        in_quote: Optional[str] = None
+        escaped = False
+        for idx, ch in enumerate(raw_val):
+            if escaped:
+                escaped = False
+                continue
+            if ch == "\\" and in_quote == '"':
+                escaped = True
+                continue
+            if ch in ('"', "'"):
+                if in_quote is None:
+                    in_quote = ch
+                elif in_quote == ch:
+                    in_quote = None
+            elif ch == "#" and in_quote is None:
+                if idx == 0 or raw_val[idx - 1].isspace():
+                    return raw_val[:idx].strip()
+        return raw_val.strip()
+
+    @classmethod
+    def parse_yaml_frontmatter(cls, content: str) -> Tuple[Dict[str, Any], str]:
         """Extracts YAML frontmatter metadata and body text without external dependencies."""
         if not content.startswith("---"):
             return {}, content
@@ -79,8 +101,14 @@ class ApplicationContextParser:
             if ":" in clean:
                 key, val = clean.split(":", 1)
                 k = key.strip()
-                v = val.strip().strip('"\'')
-                if v.startswith("[") and v.endswith("]"):
+                cleaned_val = cls._strip_yaml_inline_comment(val.strip())
+                is_quoted = (
+                    len(cleaned_val) >= 2
+                    and cleaned_val[0] in ('"', "'")
+                    and cleaned_val[-1] == cleaned_val[0]
+                )
+                v = cleaned_val[1:-1] if is_quoted else cleaned_val
+                if not is_quoted and v.startswith("[") and v.endswith("]"):
                     try:
                         metadata[k] = json.loads(v)
                     except Exception:
@@ -684,7 +712,7 @@ class InterviewTabController:
             else:
                 st.info(
                     "💡 Chế độ Ngoại tuyến Thông minh (Smart Offline Mode) đang hoạt động với 0 phụ thuộc Cloud. "
-                    "Thêm GEMINI_API_KEY vào .env để mở rộng sinh câu hỏi AI."
+                    "Thêm GEMINI_API_KEY vào Secret Vault (OS Keyring) ở thanh bên để mở rộng sinh câu hỏi AI."
                 )
         with c_ai2:
             if has_gemini and gemini_key:
