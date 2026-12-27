@@ -505,7 +505,9 @@ CareerOS v2.2 hỗ trợ kịch bản **1 người dùng, 1 hồ sơ chuẩn đ�
 
 Công thức điểm ưu tiên giữ nguyên theo theme gốc:
 
-$$\text{priority\_score} = \min\big(100,\; s_{\text{stage}}(\le 35) + s_{\text{urgency}}(\le 25) + 4 \cdot \text{interest} + 4 \cdot \text{jd\_match}\big)$$
+```math
+\text{priority score} = \min\left(100,\; s_{\mathrm{stage}}(\le 35) + s_{\mathrm{urgency}}(\le 25) + 4 \cdot \text{interest} + 4 \cdot \text{jd match}\right)
+```
 
 Theme gốc khóa phạm vi công thức ở 99 dòng; bản SQLite không có giới hạn này. Kết quả đo ở quy mô `R = 300` revision và `J = 500` JD: 3 dashboard chạy trong khoảng `55 ms`, DB `1.6 MB`, WAL `0 KB` sau khi nén. Cấu hình từ vựng, trọng số và ngưỡng SLA nằm trong [`campaign_tracker_xom_schema.json`](.agents/protocols/campaign_tracker_xom_schema.json).
 

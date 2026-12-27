@@ -80,7 +80,9 @@ flowchart TD
 
 Data authority is strictly enforced according to the hierarchical mathematical relation:
 
-$$\text{metadata/core/GROUND\_TRUTH.md} \gg \text{metadata/core/} \gg \text{metadata/career\_roadmap/} \gg \text{metadata/portfolio/} \gg \text{metadata/applications/} \gg \text{cv/*.tex} \gg \text{metadata/archive/ (FORBIDDEN)}$$
+```text
+metadata/core/GROUND_TRUTH.md >> metadata/core/ >> metadata/career_roadmap/ >> metadata/portfolio/ >> metadata/applications/ >> cv/*.tex >> metadata/archive/ (FORBIDDEN)
+```
 
 - **Tier 1 (Core)**: Canonical constants (`GROUND_TRUTH.md`), verified contact info (`profile.md`), skill catalog, and philosophy.
 - **Tier 1.5 (Roadmap)**: Multi-year career blueprint, 5-axis capability matrix, and quarterly action plans.

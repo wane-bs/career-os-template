@@ -154,7 +154,9 @@ prompt_context = mgr.export_skills_prompt_context()
 
 ### 4.2 Cryptographic Stage Tokens (`StageTokenManager`)
 CareerOS uses RFC 7519 HS256 JSON Web Tokens (JWT) to enforce deterministic state transitions:
-$$\text{S0\_INIT} \longrightarrow \text{S1\_TAILOR} \longrightarrow \text{S2\_AUDIT} \longrightarrow \text{S3\_COMPILE} \longrightarrow \text{S4\_COMPLETE}$$
+```math
+\text{S0-INIT} \longrightarrow \text{S1-TAILOR} \longrightarrow \text{S2-AUDIT} \longrightarrow \text{S3-COMPILE} \longrightarrow \text{S4-COMPLETE}
+```
 
 ```python
 from scripts.core.stage_token import StageTokenManager
