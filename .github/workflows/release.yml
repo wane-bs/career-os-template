@@ -137,8 +137,9 @@ jobs:
         shell: pwsh
         run: |
           $output = & .\dist\CareerOS\CareerOS.exe --smoke-test
-          Write-Host $output
-          if ($output -notmatch "CAREER_OS_SMOKE_TEST_OK") {
+          $outputText = $output -join "`n"
+          Write-Host $outputText
+          if ($outputText -notmatch "CAREER_OS_SMOKE_TEST_OK") {
             Write-Error "Smoke test confirmation marker missing from binary output!"
             exit 1
           }

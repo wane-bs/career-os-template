@@ -129,7 +129,6 @@ a = Analysis(
         "pytest",
         "_pytest",
         "pip",
-        "wheel",
         "pyinstaller",
         "PyInstaller",
         "IPython",
