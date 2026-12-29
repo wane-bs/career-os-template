@@ -31,7 +31,7 @@ except ImportError:
     try:
         from scripts.core.version import APP_VERSION, GITHUB_REPO
     except ImportError:
-        APP_VERSION = "2.2.1"
+        APP_VERSION = "2.2.2"
         GITHUB_REPO = "wane-bs/career-os-template"
 
 

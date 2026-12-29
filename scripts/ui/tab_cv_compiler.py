@@ -432,10 +432,14 @@ ats_target_keywords: []
             jd_file = app_dir / "jd.md"
             bridge_pkg_key = f"bridge_package_{app_dir.name}"
             stage_tokens_key = f"stage_tokens_{app_dir.name}"
+            bridge_resp_cache_key = f"cv_bridge_resp_cache_{app_dir.name}"
+            if st.session_state.get("cv_bridge_active_app") != app_dir.name:
+                st.session_state["cv_bridge_active_app"] = app_dir.name
+                st.session_state["cv_bridge_response_input"] = st.session_state.get(bridge_resp_cache_key, "")
 
             col_bridge_btn1, col_bridge_btn2 = st.columns(2)
             with col_bridge_btn1:
-                if st.button("📋 1. Copy Signed Payload (Stage S0)", key=f"cv_bridge_gen_payload_btn_{app_dir.name}", use_container_width=True):
+                if st.button("📋 1. Copy Signed Payload (Stage S0)", key="cv_bridge_gen_payload_btn", use_container_width=True):
                     if not jd_file.exists() or not safe_read_text(jd_file).strip():
                         if jd_text.strip():
                             safe_write_text(jd_file, jd_text)
@@ -468,11 +472,12 @@ ats_target_keywords: []
             bridge_json_input = st.text_area(
                 "Dán kết quả JSON nhận được từ Claude/ChatGPT/Gemini Web:",
                 height=180,
-                key=f"cv_bridge_response_input_{app_dir.name}",
+                key="cv_bridge_response_input",
                 placeholder='{\n  "tailored_bullets": [\n    {\n      "id": "b1",\n      "source_entity_id": "exp_sample_01",\n      "text": "...",\n      "keywords": []\n    }\n  ]\n}',
             )
+            st.session_state[bridge_resp_cache_key] = bridge_json_input
 
-            if st.button("🚀 3. Chạy tiếp S2 Audit & S3 Compile", key=f"cv_bridge_advance_btn_{app_dir.name}", type="primary", use_container_width=True):
+            if st.button("🚀 3. Chạy tiếp S2 Audit & S3 Compile", key="cv_bridge_advance_btn", type="primary", use_container_width=True):
                 tokens = st.session_state.get(stage_tokens_key) or st.session_state.get("stage_tokens", {})
                 s0_token = tokens.get("S0")
                 if not s0_token:
