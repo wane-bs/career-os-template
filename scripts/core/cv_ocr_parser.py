@@ -1015,14 +1015,10 @@ class HarvardCVOCRService:
                 abs_path.write_text(content, encoding="utf-8")
             written.append(rel_path)
 
-        # 1. Profile + Ground Truth
+        # 1. Profile + Ground Truth (always write concrete files, never overwrite *.template.md)
         if parse_result.profile:
             gt_rel = Path("metadata/core/GROUND_TRUTH.md")
             prof_rel = Path("metadata/core/profile.md")
-            if not (self.project_root / gt_rel).exists() and (self.project_root / "metadata/core/GROUND_TRUTH.template.md").exists():
-                gt_rel = Path("metadata/core/GROUND_TRUTH.template.md")
-            if not (self.project_root / prof_rel).exists() and (self.project_root / "metadata/core/profile.template.md").exists():
-                prof_rel = Path("metadata/core/profile.template.md")
             _write(gt_rel, SSOTNormalizer.serialize_ground_truth(parse_result.profile))
             _write(prof_rel, SSOTNormalizer.serialize_profile(parse_result.profile))
 

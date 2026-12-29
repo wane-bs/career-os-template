@@ -40,6 +40,32 @@ except ImportError:
 PROJECT_ROOT: Path = resolve_workspace_root(Path(__file__).resolve().parent.parent.parent)
 
 
+def resolve_active_profile_root(project_root: Optional[Path] = None) -> Path:
+    """
+    Resolves the active SSOT profile root directory.
+    Returns project_root when SQLite multi-profile is uninitialized or on the default profile;
+    returns (project_root / rel_root) when a custom isolated profile is active.
+    """
+    base_root = (project_root or PROJECT_ROOT).resolve()
+    try:
+        try:
+            from scripts.core.database import CareerOSDatabase
+        except ImportError:
+            from core.database import CareerOSDatabase
+        db = CareerOSDatabase(base_root)
+        if db.is_initialized():
+            active = db.get_active_profile()
+            rel_root = str(active.get("rel_root", ".") or ".").strip()
+            if rel_root and rel_root != ".":
+                candidate = (base_root / rel_root).resolve()
+                candidate.relative_to(base_root)
+                if candidate.exists():
+                    return candidate
+    except Exception:
+        pass
+    return base_root
+
+
 class UIConfigManager:
     """Manages workspace paths and configuration discovery for UI modules."""
 
@@ -47,8 +73,9 @@ class UIConfigManager:
         self.project_root = (project_root or PROJECT_ROOT).resolve()
 
     def get_applications_active_dir(self) -> Path:
-        """Returns the active applications directory path."""
-        return self.project_root / "metadata" / "applications" / "active"
+        """Returns the active applications directory path for the currently active profile."""
+        active_root = resolve_active_profile_root(self.project_root)
+        return active_root / "metadata" / "applications" / "active"
 
     def list_active_applications(self) -> List[Path]:
         """Scans and returns all active application directories in metadata/applications/active/."""

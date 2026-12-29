@@ -257,8 +257,17 @@ class SSOTSentinel(AbstractSentinel):
                                 f"❌ [SECRET LEAKAGE] Found prohibited secret matching pattern '{sp.pattern}' in: {rel_path}"
                             )
 
-                    # Email checks
-                    if file not in self.RULE_FILES:
+                    # External recruiter/JD documents may legitimately contain HR emails or degree requirements
+                    is_external_doc = file in {
+                        "jd.md",
+                        "context.md",
+                        "context.template.md",
+                        "interview_notes.md",
+                        "company_brief.md",
+                    }
+
+                    # Email checks (skip external JD/recruiter docs and rule docs)
+                    if file not in self.RULE_FILES and not is_external_doc:
                         found_emails = email_regex.findall(content)
                         is_placeholder = bool(
                             canonical_email and canonical_email.startswith("[") and canonical_email.endswith("]")
@@ -277,8 +286,8 @@ class SSOTSentinel(AbstractSentinel):
                                     f"while SSOT profile email is still placeholder '{canonical_email}'"
                                 )
 
-                    # Forbidden academic terms
-                    if file not in self.RULE_FILES:
+                    # Forbidden academic terms (skip external JD/recruiter docs and rule docs)
+                    if file not in self.RULE_FILES and not is_external_doc:
                         for term, reason in self.config.forbidden_academic_terms:
                             forbidden_checks += 1
                             if term in content:

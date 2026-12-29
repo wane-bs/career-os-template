@@ -193,7 +193,6 @@ class TemplateConfig:
                         ["Senior Student", "Misleading role title; use [GRADUATION_STATUS] or 'Final-Year Student'"],
                         ["Passed CFA Level 1", "Self-study curriculum; cannot declare passed without official verification"],
                         ["CFA Level 1 Certified", "CFA Level 1 cannot be declared certified"],
-                        ["Bachelor of", "Degree not yet conferred; use [GRADUATION_STATUS] or 'Candidate for...'"],
                     ],
                     "disallowed_email_domains": ["example.local"],
                     "leakage_patterns": [

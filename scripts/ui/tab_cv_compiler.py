@@ -430,10 +430,12 @@ ats_target_keywords: []
             )
 
             jd_file = app_dir / "jd.md"
+            bridge_pkg_key = f"bridge_package_{app_dir.name}"
+            stage_tokens_key = f"stage_tokens_{app_dir.name}"
 
             col_bridge_btn1, col_bridge_btn2 = st.columns(2)
             with col_bridge_btn1:
-                if st.button("📋 1. Copy Signed Payload (Stage S0)", key="cv_bridge_gen_payload_btn", use_container_width=True):
+                if st.button("📋 1. Copy Signed Payload (Stage S0)", key=f"cv_bridge_gen_payload_btn_{app_dir.name}", use_container_width=True):
                     if not jd_file.exists() or not safe_read_text(jd_file).strip():
                         if jd_text.strip():
                             safe_write_text(jd_file, jd_text)
@@ -444,7 +446,8 @@ ats_target_keywords: []
                         cur_jd = safe_read_text(jd_file)
                         run_id = str(uuid.uuid4())
                         pkg = self.gateway.generate_bridge_package(run_id=run_id, job_description=cur_jd)
-                        st.session_state["bridge_package"] = pkg
+                        st.session_state[bridge_pkg_key] = pkg
+                        st.session_state.setdefault(stage_tokens_key, {})["S0"] = pkg["stage_token"]
                         st.session_state.setdefault("stage_tokens", {})["S0"] = pkg["stage_token"]
                         jti_short = ""
                         if self.token_mgr is not None:
@@ -455,8 +458,8 @@ ats_target_keywords: []
                                 pass
                         st.success(f"✅ Đã tạo Signed Payload S0 (Token jti: `{jti_short or 'valid'}`)")
 
-            if "bridge_package" in st.session_state:
-                pkg = st.session_state["bridge_package"]
+            if bridge_pkg_key in st.session_state:
+                pkg = st.session_state[bridge_pkg_key]
                 with st.expander("📄 Nội dung Prompt đã ký (Copy để dán vào Web LLM)", expanded=True):
                     st.caption("Prompt đã được ẩn danh hóa PII (email, số điện thoại) theo chuẩn GDPR Zero-Retention.")
                     st.code(pkg["prompt"], language="text")
@@ -465,12 +468,12 @@ ats_target_keywords: []
             bridge_json_input = st.text_area(
                 "Dán kết quả JSON nhận được từ Claude/ChatGPT/Gemini Web:",
                 height=180,
-                key="cv_bridge_response_input",
+                key=f"cv_bridge_response_input_{app_dir.name}",
                 placeholder='{\n  "tailored_bullets": [\n    {\n      "id": "b1",\n      "source_entity_id": "exp_sample_01",\n      "text": "...",\n      "keywords": []\n    }\n  ]\n}',
             )
 
-            if st.button("🚀 3. Chạy tiếp S2 Audit & S3 Compile", key="cv_bridge_advance_btn", type="primary", use_container_width=True):
-                tokens = st.session_state.get("stage_tokens", {})
+            if st.button("🚀 3. Chạy tiếp S2 Audit & S3 Compile", key=f"cv_bridge_advance_btn_{app_dir.name}", type="primary", use_container_width=True):
+                tokens = st.session_state.get(stage_tokens_key) or st.session_state.get("stage_tokens", {})
                 s0_token = tokens.get("S0")
                 if not s0_token:
                     st.error("Chưa có StageToken S0 hợp lệ. Vui lòng bấm '1. Copy Signed Payload' trước!")
@@ -864,17 +867,17 @@ ats_target_keywords: []
                     "offer_accepted",
                     "offer_declined",
                 ],
-                key="cv_xom_status_select",
+                key=f"cv_xom_status_select_{app_dir.name}",
             )
             c_level = col_b.selectbox(
                 "Cấp bậc:",
-                options=["junior", "middle", "senior", "lead", "fullstack"],
-                key="cv_xom_level_select",
+                options=["intern", "fresher", "junior", "middle", "senior", "lead", "manager", "director", "fullstack"],
+                key=f"cv_xom_level_select_{app_dir.name}",
             )
             c_mode = col_c.selectbox(
                 "Hình thức:",
                 options=["hybrid", "onsite", "remote"],
-                key="cv_xom_mode_select",
+                key=f"cv_xom_mode_select_{app_dir.name}",
             )
 
             col_d, col_e = st.columns(2)
@@ -891,7 +894,7 @@ ats_target_keywords: []
                     "Retail & FMCG",
                     "Other",
                 ],
-                key="cv_xom_domain_select",
+                key=f"cv_xom_domain_select_{app_dir.name}",
             )
             c_source = col_e.selectbox(
                 "Nguồn JD:",
@@ -906,16 +909,16 @@ ats_target_keywords: []
                     "headhunter",
                     "other",
                 ],
-                key="cv_xom_source_select",
+                key=f"cv_xom_source_select_{app_dir.name}",
             )
 
             col_i, col_m = st.columns(2)
-            c_interest = col_i.slider("Mức độ hứng thú (1-5):", 1, 5, 4, key="cv_xom_interest_slider")
-            c_match = col_m.slider("Độ khớp JD (1-5):", 1, 5, 4, key="cv_xom_match_slider")
+            c_interest = col_i.slider("Mức độ hứng thú (1-5):", 1, 5, 4, key=f"cv_xom_interest_slider_{app_dir.name}")
+            c_match = col_m.slider("Độ khớp JD (1-5):", 1, 5, 4, key=f"cv_xom_match_slider_{app_dir.name}")
 
             col_n1, col_n2 = st.columns(2)
-            c_action = col_n1.text_input("Hành động tiếp theo:", value="", key="cv_xom_action_input")
-            c_due = col_n2.text_input("Hạn chót (YYYY-MM-DD):", value="", key="cv_xom_due_input")
+            c_action = col_n1.text_input("Hành động tiếp theo:", value="", key=f"cv_xom_action_input_{app_dir.name}")
+            c_due = col_n2.text_input("Hạn chót (YYYY-MM-DD):", value="", key=f"cv_xom_due_input_{app_dir.name}")
 
             b1, b2 = st.columns(2)
             if b1.button("💾 Lưu Campaign Tracker", key="cv_xom_save_btn"):
@@ -974,10 +977,10 @@ ats_target_keywords: []
 
         meta = self.extract_metadata(app_dir)
 
-        # Allow user to inspect or adjust active company and role
+        # Allow user to inspect or adjust active company and role (scoped per application directory)
         col_c, col_r = st.columns(2)
-        company = col_c.text_input("Tên công ty mục tiêu:", value=meta["company"], key="cv_active_company")
-        role = col_r.text_input("Vị trí mục tiêu:", value=meta["role"], key="cv_active_role")
+        company = col_c.text_input("Tên công ty mục tiêu:", value=meta["company"], key=f"cv_active_company_{app_dir.name}")
+        role = col_r.text_input("Vị trí mục tiêu:", value=meta["role"], key=f"cv_active_role_{app_dir.name}")
         slug = sanitize_slug(f"{company}_{role}") or meta["slug"]
 
         # 2. JD Management

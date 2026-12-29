@@ -3,7 +3,7 @@
 ; Compiles dist/CareerOS/ directory into CareerOS-Setup.exe
 
 #define MyAppName "CareerOS"
-#define MyAppVersion "2.2.0"
+#define MyAppVersion "2.2.1"
 #define MyAppPublisher "CareerOS Community"
 #define MyAppURL "https://github.com/wane-bs/career-os-template"
 #define MyAppExeName "CareerOS.exe"

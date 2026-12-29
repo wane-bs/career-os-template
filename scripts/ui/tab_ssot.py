@@ -48,6 +48,7 @@ except ImportError:
 try:
     from scripts.ui.shared import (
         PROJECT_ROOT,
+        resolve_active_profile_root,
         run_script_safe,
         safe_read_text,
         safe_write_text,
@@ -57,6 +58,7 @@ try:
 except ImportError:
     from ui.shared import (
         PROJECT_ROOT,
+        resolve_active_profile_root,
         run_script_safe,
         safe_read_text,
         safe_write_text,
@@ -115,7 +117,8 @@ class SSOTFileManager:
 
     def read_content(self, rel_path: Path) -> str:
         """Reads file content safely using safe_read_text."""
-        return safe_read_text(rel_path)
+        target = (self.project_root / rel_path) if not rel_path.is_absolute() else rel_path
+        return safe_read_text(target)
 
     def write_content(self, rel_path: Path, content: str, reason: str = "manual_edit") -> bool:
         """Writes file content safely using safe_write_text after creating snapshot."""
@@ -124,7 +127,8 @@ class SSOTFileManager:
                 self.backup_mgr.create_snapshot(reason=reason)
             except Exception:
                 pass
-        return safe_write_text(rel_path, content)
+        target = (self.project_root / rel_path) if not rel_path.is_absolute() else rel_path
+        return safe_write_text(target, content)
 
 
 class SSOTValidationController:
@@ -144,12 +148,13 @@ class SSOTTabController:
 
     def __init__(self, project_root: Optional[Path] = None):
         self.project_root = (project_root or PROJECT_ROOT).resolve()
-        self.file_manager = SSOTFileManager(self.project_root)
+        self.active_root = resolve_active_profile_root(self.project_root)
+        self.file_manager = SSOTFileManager(self.active_root)
         self.validator = SSOTValidationController(self.project_root)
         self.token_mgr = StageTokenManager() if StageTokenManager is not None else None
         self.vault = CompliantSecretVault() if CompliantSecretVault is not None else None
         self.backup_mgr = (
-            WorkspaceBackupManager(self.project_root)
+            WorkspaceBackupManager(self.active_root)
             if WorkspaceBackupManager is not None
             else None
         )
@@ -270,7 +275,7 @@ class SSOTTabController:
         state["ssot_input_email"] = str(data.get("email", "") or "")
         state["ssot_input_phone"] = str(data.get("phone", "") or "")
         state["ssot_input_location"] = str(data.get("location", "") or "")
-        state["ssot_input_degree"] = str(data.get("degree_status", "") or "Final-Year Student")
+        state["ssot_input_degree"] = str(data.get("degree_status", "") or "")
         state["ssot_input_uni"] = str(data.get("university", "") or "")
         state["ssot_input_gpa"] = str(data.get("gpa", "") or "")
         state["ssot_input_role"] = str(data.get("target_role", "") or data.get("target_track", "") or "")
@@ -351,15 +356,15 @@ class SSOTTabController:
 
     def _load_profile_from_disk(self) -> Dict[str, Any]:
         """Loads Core Profile fields from GROUND_TRUTH.md and merges location from profile.md."""
-        gt_path = self.project_root / "metadata" / "core" / "GROUND_TRUTH.md"
+        gt_path = self.active_root / "metadata" / "core" / "GROUND_TRUTH.md"
         if not gt_path.exists():
-            gt_path = self.project_root / "metadata" / "core" / "GROUND_TRUTH.template.md"
+            gt_path = self.active_root / "metadata" / "core" / "GROUND_TRUTH.template.md"
         content = gt_path.read_text(encoding="utf-8") if gt_path.exists() else ""
         parsed = SSOTNormalizer.parse_ground_truth(content) if SSOTNormalizer else {}
 
-        prof_path = self.project_root / "metadata" / "core" / "profile.md"
+        prof_path = self.active_root / "metadata" / "core" / "profile.md"
         if not prof_path.exists():
-            prof_path = self.project_root / "metadata" / "core" / "profile.template.md"
+            prof_path = self.active_root / "metadata" / "core" / "profile.template.md"
         if prof_path.exists() and SSOTNormalizer:
             prof_parsed = SSOTNormalizer.parse_profile(prof_path.read_text(encoding="utf-8"))
             if prof_parsed.get("location") and not parsed.get("location"):
@@ -423,10 +428,10 @@ class SSOTTabController:
             loc_val = st.text_input("Địa điểm (Thành phố, Quốc gia):", key="ssot_input_location")
 
         with c2:
-            deg_val = st.text_input("Học vị / Tình trạng tốt nghiệp:", key="ssot_input_degree")
-            uni_val = st.text_input("Trường Đại học:", key="ssot_input_uni")
-            gpa_val = st.text_input("Điểm tích lũy GPA:", key="ssot_input_gpa")
-            role_val = st.text_input("Vị trí nghề nghiệp mục tiêu:", key="ssot_input_role")
+            deg_val = st.text_input("Học vị / Tình trạng tốt nghiệp:", placeholder="vd: B.S. Computer Science / Final-Year Student", key="ssot_input_degree")
+            uni_val = st.text_input("Trường Đại học:", placeholder="vd: University of Technology", key="ssot_input_uni")
+            gpa_val = st.text_input("Điểm tích lũy GPA:", placeholder="vd: 3.65 / 4.0", key="ssot_input_gpa")
+            role_val = st.text_input("Vị trí nghề nghiệp mục tiêu:", placeholder="vd: Data Engineer / Financial Analyst", key="ssot_input_role")
 
         certs_val = st.text_area(
             "Danh sách chứng chỉ đã xác nhận (Mỗi dòng một chứng chỉ):",
@@ -455,13 +460,9 @@ class SSOTTabController:
                     gt_md = SSOTNormalizer.serialize_ground_truth(updated_profile_data)
                     prof_md = SSOTNormalizer.serialize_profile(updated_profile_data)
 
-                    # Determine target file paths
+                    # Always write concrete SSOT files (never overwrite *.template.md)
                     gt_rel = Path("metadata/core/GROUND_TRUTH.md")
                     prof_rel = Path("metadata/core/profile.md")
-                    if not (self.project_root / gt_rel).exists() and (self.project_root / "metadata/core/GROUND_TRUTH.template.md").exists():
-                        gt_rel = Path("metadata/core/GROUND_TRUTH.template.md")
-                    if not (self.project_root / prof_rel).exists() and (self.project_root / "metadata/core/profile.template.md").exists():
-                        prof_rel = Path("metadata/core/profile.template.md")
 
                     try:
                         self.file_manager.write_content(gt_rel, gt_md, reason="profile_update")
@@ -507,7 +508,7 @@ class SSOTTabController:
         st.caption("Thêm mới hoặc chỉnh sửa kinh nghiệm công tác. Mọi bullet point sẽ được chuẩn hóa Harvard & neo số liệu định lượng.")
 
         # File selector: Pick existing or New
-        exp_dir = self.project_root / "metadata" / "portfolio" / "experiences"
+        exp_dir = self.active_root / "metadata" / "portfolio" / "experiences"
         exp_files = sorted(list(exp_dir.glob("*.md"))) if exp_dir.exists() else []
         file_options = ["➕ Thêm kinh nghiệm mới"] + [str(f.name) for f in exp_files if f.name != "AGENTS.md"]
 
@@ -529,9 +530,9 @@ class SSOTTabController:
                     "id": f"exp_entry_{uuid.uuid4().hex[:6]}",
                     "company": "",
                     "role": "",
-                    "duration": "01/2024 – Present",
-                    "location": "Hà Nội / TP.HCM",
-                    "department": "Engineering",
+                    "duration": "",
+                    "location": "",
+                    "department": "",
                     "verified_numbers": [],
                     "bullets": [],
                 }
@@ -573,14 +574,14 @@ class SSOTTabController:
         # 3. Form fields
         col_e1, col_e2 = st.columns(2)
         with col_e1:
-            e_comp = st.text_input("Tên Công ty / Doanh nghiệp:", key="ssot_exp_comp")
-            e_role = st.text_input("Chức danh / Vị trí công tác:", key="ssot_exp_role")
-            e_dur = st.text_input("Thời gian (MM/YYYY – MM/YYYY):", key="ssot_exp_dur")
+            e_comp = st.text_input("Tên Công ty / Doanh nghiệp:", placeholder="vd: TechCorp Inc.", key="ssot_exp_comp")
+            e_role = st.text_input("Chức danh / Vị trí công tác:", placeholder="vd: Data Engineer", key="ssot_exp_role")
+            e_dur = st.text_input("Thời gian (MM/YYYY – MM/YYYY):", placeholder="vd: 01/2024 – Present", key="ssot_exp_dur")
 
         with col_e2:
-            e_loc = st.text_input("Địa điểm làm việc:", key="ssot_exp_loc")
-            e_dept = st.text_input("Phòng ban / Bộ phận:", key="ssot_exp_dept")
-            e_nums = st.text_input("Số liệu định lượng neo giữ (Verified Metrics):", key="ssot_exp_nums")
+            e_loc = st.text_input("Địa điểm làm việc:", placeholder="vd: Ho Chi Minh City / Remote", key="ssot_exp_loc")
+            e_dept = st.text_input("Phòng ban / Bộ phận:", placeholder="vd: Data Platform / Engineering", key="ssot_exp_dept")
+            e_nums = st.text_input("Số liệu định lượng neo giữ (Verified Metrics):", placeholder="vd: 40%, 50k/s", key="ssot_exp_nums")
 
         e_bullets = st.text_area(
             "Các gạch đầu dòng Harvard Bullet Points (Mỗi dòng một bullet):",
@@ -630,7 +631,7 @@ class SSOTTabController:
         st.subheader("💻 Dự Án Kỹ Thuật (Technical Projects)")
         st.caption("Quản lý các dự án kỹ thuật, mã nguồn GitHub và các bullet points kiến trúc.")
 
-        proj_dir = self.project_root / "metadata" / "portfolio" / "projects"
+        proj_dir = self.active_root / "metadata" / "portfolio" / "projects"
         proj_files = sorted(list(proj_dir.glob("*.md"))) if proj_dir.exists() else []
         file_options = ["➕ Thêm dự án mới"] + [str(f.name) for f in proj_files if f.name != "AGENTS.md"]
 
@@ -651,9 +652,9 @@ class SSOTTabController:
                 new_proj_data = {
                     "id": f"proj_entry_{uuid.uuid4().hex[:6]}",
                     "name": "",
-                    "repository": "https://github.com/your-username/repo",
-                    "tech_stack": "Python, SQL, Docker",
-                    "timeline": "2024",
+                    "repository": "",
+                    "tech_stack": "",
+                    "timeline": "",
                     "verified_numbers": [],
                     "bullets": [],
                 }
@@ -693,12 +694,12 @@ class SSOTTabController:
 
         col_p1, col_p2 = st.columns(2)
         with col_p1:
-            p_name = st.text_input("Tên Dự án:", key="ssot_proj_name")
-            p_repo = st.text_input("Kho mã nguồn (GitHub URL):", key="ssot_proj_repo")
+            p_name = st.text_input("Tên Dự án:", placeholder="vd: Lakehouse Pipeline Engine", key="ssot_proj_name")
+            p_repo = st.text_input("Kho mã nguồn (GitHub URL):", placeholder="vd: https://github.com/username/repo", key="ssot_proj_repo")
 
         with col_p2:
-            p_tech = st.text_input("Tech Stack (Ngăn cách bởi dấu phẩy):", key="ssot_proj_tech")
-            p_time = st.text_input("Thời gian thực hiện:", key="ssot_proj_time")
+            p_tech = st.text_input("Tech Stack (Ngăn cách bởi dấu phẩy):", placeholder="vd: Python, SQL, Docker", key="ssot_proj_tech")
+            p_time = st.text_input("Thời gian thực hiện:", placeholder="vd: 2024 – Present", key="ssot_proj_time")
 
         p_nums = st.text_input("Số liệu định lượng neo giữ:", key="ssot_proj_nums")
         p_bullets = st.text_area("Các bullet points kỹ thuật:", key="ssot_proj_bullets", height=120)
@@ -878,7 +879,18 @@ class SSOTTabController:
         if st.button("🔀 Chuyển Hồ Sơ Active", key="ssot_db_switch_profile_btn"):
             try:
                 switched = db.switch_profile(chosen_slug)
+                st.session_state.pop("ssot_form_profile_data", None)
+                st.session_state.pop("ssot_form_exp_data", None)
+                st.session_state.pop("ssot_form_proj_data", None)
+                st.session_state.pop("ssot_loaded_exp_file", None)
+                st.session_state.pop("ssot_loaded_proj_file", None)
+                st.session_state.pop("ssot_raw_active_file", None)
+                st.session_state.pop("ssot_raw_content", None)
+                for wkey in self.PROFILE_WIDGET_KEYS + self.EXP_WIDGET_KEYS + self.PROJ_WIDGET_KEYS:
+                    st.session_state.pop(wkey, None)
                 st.success(f"✅ Đã chuyển hồ sơ hoạt động sang `{switched['slug']}` ({switched['display_name']}).")
+                if hasattr(st, "rerun"):
+                    st.rerun()
             except Exception as exc:
                 st.error(f"❌ Không thể chuyển hồ sơ: {exc}")
 
@@ -930,7 +942,7 @@ class SSOTTabController:
             st.error("Không tìm thấy module `scripts/core/cv_ocr_parser.py`.")
             return
 
-        ocr_service = HarvardCVOCRService(self.project_root)
+        ocr_service = HarvardCVOCRService(self.active_root)
         gemini_key = self.vault.get_secret("GEMINI_API_KEY") if self.vault else None
         openai_key = self.vault.get_secret("OPENAI_API_KEY") if self.vault else None
 

@@ -322,6 +322,79 @@ GitHub: https://github.com/morgan-dev
         self.assertEqual(res.projects[0].get("repository"), "https://github.com/candidate-dev/lakehouse-governance")
         self.assertIn("85", res.projects[0].get("verified_numbers", []))
 
+    def test_sentinel_allows_recruiter_email_and_bachelor_in_jd_and_graduated_profile(self):
+        """Regression test: JD with recruiter email + 'Bachelor of Science' and graduated profile must PASS SSOTSentinel."""
+        from scripts.core.config import TemplateConfig
+        from scripts.core.sentinels import SSOTSentinel
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            (root / "metadata" / "core").mkdir(parents=True)
+            (root / "metadata" / "applications" / "active" / "acme_data").mkdir(parents=True)
+
+            (root / "metadata" / "core" / "GROUND_TRUTH.md").write_text(
+                "| Field | Canonical Value |\n"
+                "| :--- | :--- |\n"
+                "| **Legal Full Name** | Jordan Tran Minh |\n"
+                "| **Canonical Email** | jordan@example.com |\n"
+                "| **Degree & Academic Status** | Bachelor of Science — Tech University |\n",
+                encoding="utf-8",
+            )
+            (root / "metadata" / "core" / "profile.md").write_text(
+                "- **Full Name**: Jordan Tran Minh\n"
+                "- **Email**: jordan@example.com\n"
+                "- **Degree Status**: Bachelor of Science\n",
+                encoding="utf-8",
+            )
+            (root / "metadata" / "applications" / "active" / "acme_data" / "jd.md").write_text(
+                "# Data Engineer at Acme\n"
+                "- Requirement: Bachelor of Science in Computer Science or equivalent.\n"
+                "- Apply to: careers@acme-recruiting.com\n",
+                encoding="utf-8",
+            )
+
+            cfg = TemplateConfig()
+            sentinel = SSOTSentinel(root, config=cfg)
+            ok = sentinel.run_audit(json_mode=True)
+            self.assertTrue(ok, f"Expected SSOTSentinel PASS, got errors: {sentinel.errors}")
+
+    def test_persist_to_ssot_never_overwrites_template_files(self):
+        """Regression test: saving parsed CV creates concrete GROUND_TRUTH.md/profile.md and preserves *.template.md."""
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            core_dir = root / "metadata" / "core"
+            core_dir.mkdir(parents=True)
+            gt_tpl = core_dir / "GROUND_TRUTH.template.md"
+            prof_tpl = core_dir / "profile.template.md"
+            gt_tpl.write_text("TEMPLATE_GT_ORIGINAL", encoding="utf-8")
+            prof_tpl.write_text("TEMPLATE_PROF_ORIGINAL", encoding="utf-8")
+
+            service = HarvardCVOCRService(project_root=root)
+            parsed = service.analyze_cv_bytes(SAMPLE_HARVARD_CV_MD.encode("utf-8"), "cv.md")
+            service.persist_to_ssot(parsed)
+
+            self.assertEqual(gt_tpl.read_text(encoding="utf-8"), "TEMPLATE_GT_ORIGINAL")
+            self.assertEqual(prof_tpl.read_text(encoding="utf-8"), "TEMPLATE_PROF_ORIGINAL")
+            self.assertTrue((core_dir / "GROUND_TRUTH.md").exists())
+            self.assertTrue((core_dir / "profile.md").exists())
+
+    def test_resolve_active_profile_root_switches_with_sqlite_profile(self):
+        """Regression test: resolve_active_profile_root returns isolated profiles/<slug> when activated."""
+        from scripts.core.database import CareerOSDatabase
+        from scripts.ui.shared import resolve_active_profile_root
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            (root / "metadata" / "core").mkdir(parents=True)
+            db = CareerOSDatabase(root)
+            db.initialize()
+            self.assertEqual(resolve_active_profile_root(root), root.resolve())
+
+            created = db.create_profile(slug="quant_track", display_name="Quant Track", target_track="Quant")
+            db.switch_profile(created["slug"])
+            resolved = resolve_active_profile_root(root)
+            self.assertEqual(resolved, (root / "profiles" / "quant_track").resolve())
+
 
 if __name__ == "__main__":
     unittest.main()
