@@ -196,12 +196,21 @@ class WebToMarkdownExtractor(HTMLParser):
 
 
 def fetch_url_content(url: str, timeout: int = 15) -> str:
-    """Fetch raw HTML from target URL with standard browser User-Agent."""
+    """Fetch raw HTML from target URL with standard browser User-Agent and cross-platform SSL."""
     req = urllib.request.Request(
         url,
         headers={"User-Agent": DEFAULT_USER_AGENT, "Accept": "text/html,application/xhtml+xml"}
     )
-    with urllib.request.urlopen(req, timeout=timeout) as response:
+    ssl_ctx = None
+    try:
+        try:
+            from scripts.core.llm_client import SafeSSLContextBuilder
+        except ImportError:
+            from core.llm_client import SafeSSLContextBuilder
+        ssl_ctx = SafeSSLContextBuilder.build()
+    except Exception:
+        ssl_ctx = None
+    with urllib.request.urlopen(req, timeout=timeout, context=ssl_ctx) as response:
         charset = response.headers.get_content_charset() or "utf-8"
         raw_bytes = response.read()
         return raw_bytes.decode(charset, errors="replace")

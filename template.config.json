@@ -50,5 +50,27 @@
     "fts_max_terms": 16,
     "default_page_limit": 25,
     "max_page_limit": 100
+  },
+  "llm": {
+    "gemini_models": [
+      "gemini-2.5-flash",
+      "gemini-2.0-flash"
+    ],
+    "openai_models": [
+      "gpt-4o-mini"
+    ],
+    "timeout_seconds": 20
+  },
+  "ocr": {
+    "preferred_engines": [
+      "docling",
+      "pdftotext",
+      "pypdf",
+      "vision_api",
+      "tesseract"
+    ],
+    "docling_num_threads": 4,
+    "min_text_layer_chars": 80,
+    "max_upload_mb": 15
   }
 }

@@ -28,6 +28,7 @@ try:
     from scripts.core.backup_manager import WorkspaceBackupManager
     from scripts.core.ssot_normalizer import SSOTNormalizer
     from scripts.core.database import CareerOSDatabase
+    from scripts.core.cv_ocr_parser import HarvardCVOCRService
 except ImportError:
     try:
         from core.stage_token import StageTokenManager
@@ -35,12 +36,14 @@ except ImportError:
         from core.backup_manager import WorkspaceBackupManager
         from core.ssot_normalizer import SSOTNormalizer
         from core.database import CareerOSDatabase
+        from core.cv_ocr_parser import HarvardCVOCRService
     except ImportError:
         StageTokenManager = None  # type: ignore
         CompliantSecretVault = None  # type: ignore
         WorkspaceBackupManager = None  # type: ignore
         SSOTNormalizer = None  # type: ignore
         CareerOSDatabase = None  # type: ignore
+        HarvardCVOCRService = None  # type: ignore
 
 try:
     from scripts.ui.shared import (
@@ -217,8 +220,151 @@ class SSOTTabController:
                 st.code(log_text.strip() or "Không có log đầu ra.", language="text")
 
     # -------------------------------------------------------------------------
+    # WIDGET STATE SYNC HELPERS (FIXES STREAMLIT KEY SHADOWING)
+    # -------------------------------------------------------------------------
+
+    PROFILE_WIDGET_KEYS = (
+        "ssot_input_name",
+        "ssot_input_email",
+        "ssot_input_phone",
+        "ssot_input_location",
+        "ssot_input_degree",
+        "ssot_input_uni",
+        "ssot_input_gpa",
+        "ssot_input_role",
+        "ssot_input_certs",
+    )
+
+    EXP_WIDGET_KEYS = (
+        "ssot_exp_comp",
+        "ssot_exp_role",
+        "ssot_exp_dur",
+        "ssot_exp_loc",
+        "ssot_exp_dept",
+        "ssot_exp_nums",
+        "ssot_exp_bullets",
+    )
+
+    PROJ_WIDGET_KEYS = (
+        "ssot_proj_name",
+        "ssot_proj_repo",
+        "ssot_proj_tech",
+        "ssot_proj_time",
+        "ssot_proj_nums",
+        "ssot_proj_bullets",
+    )
+
+    @classmethod
+    def _sync_profile_widget_keys(
+        cls,
+        data: Dict[str, Any],
+        session_state: Optional[Any] = None,
+    ) -> None:
+        """Synchronizes Core Profile form dict into bound Streamlit widget keys."""
+        state = session_state if session_state is not None else (st.session_state if st is not None else None)
+        if state is None:
+            return
+        certs_list = data.get("certifications", [])
+        certs_str = "\n".join(certs_list) if isinstance(certs_list, list) else str(certs_list or "")
+        state["ssot_input_name"] = str(data.get("full_name", "") or "")
+        state["ssot_input_email"] = str(data.get("email", "") or "")
+        state["ssot_input_phone"] = str(data.get("phone", "") or "")
+        state["ssot_input_location"] = str(data.get("location", "") or "")
+        state["ssot_input_degree"] = str(data.get("degree_status", "") or "Final-Year Student")
+        state["ssot_input_uni"] = str(data.get("university", "") or "")
+        state["ssot_input_gpa"] = str(data.get("gpa", "") or "")
+        state["ssot_input_role"] = str(data.get("target_role", "") or data.get("target_track", "") or "")
+        state["ssot_input_certs"] = certs_str
+
+    @classmethod
+    def _sync_experience_widget_keys(
+        cls,
+        data: Dict[str, Any],
+        session_state: Optional[Any] = None,
+    ) -> None:
+        """Synchronizes Experience form dict into bound Streamlit widget keys."""
+        state = session_state if session_state is not None else (st.session_state if st is not None else None)
+        if state is None:
+            return
+        state["ssot_exp_comp"] = str(data.get("company", "") or "")
+        state["ssot_exp_role"] = str(data.get("role", "") or "")
+        state["ssot_exp_dur"] = str(data.get("duration", "") or "")
+        state["ssot_exp_loc"] = str(data.get("location", "") or "")
+        state["ssot_exp_dept"] = str(data.get("department", "") or "")
+        nums = data.get("verified_numbers", [])
+        state["ssot_exp_nums"] = ", ".join(nums) if isinstance(nums, list) else str(nums or "")
+        bullets = data.get("bullets", [])
+        state["ssot_exp_bullets"] = "\n".join(bullets) if isinstance(bullets, list) else str(bullets or "")
+
+    @classmethod
+    def _sync_project_widget_keys(
+        cls,
+        data: Dict[str, Any],
+        session_state: Optional[Any] = None,
+    ) -> None:
+        """Synchronizes Project form dict into bound Streamlit widget keys."""
+        state = session_state if session_state is not None else (st.session_state if st is not None else None)
+        if state is None:
+            return
+        state["ssot_proj_name"] = str(data.get("name", "") or "")
+        state["ssot_proj_repo"] = str(data.get("repository", "") or "")
+        tech = data.get("tech_stack", "")
+        state["ssot_proj_tech"] = ", ".join(tech) if isinstance(tech, list) else str(tech or "")
+        state["ssot_proj_time"] = str(data.get("timeline", "") or "")
+        nums = data.get("verified_numbers", [])
+        state["ssot_proj_nums"] = ", ".join(nums) if isinstance(nums, list) else str(nums or "")
+        bullets = data.get("bullets", [])
+        state["ssot_proj_bullets"] = "\n".join(bullets) if isinstance(bullets, list) else str(bullets or "")
+
+    @staticmethod
+    def _render_scan_feedback(meta: Dict[str, Any]) -> None:
+        """Renders accurate, non-false-positive scan feedback with provider and error details."""
+        if st is None:
+            return
+        changed = meta.get("changed_fields") or []
+        provider = meta.get("provider", "heuristic")
+        model = meta.get("model", "")
+        error = meta.get("error")
+
+        provider_labels = {
+            "gemini": f"Gemini AI (`{model}`)",
+            "openai": f"OpenAI (`{model}`)",
+            "heuristic": "Bộ quét Offline Heuristic",
+        }
+        provider_label = provider_labels.get(provider, provider)
+
+        if error and provider == "heuristic":
+            st.warning(f"⚠️ Kết nối AI API thất bại ({error}). Đã tự động chuyển sang {provider_label}.")
+
+        if changed:
+            fields_str = ", ".join(f"`{f}`" for f in changed)
+            st.success(f"✅ Đã trích xuất và điền {len(changed)} trường ({fields_str}) bằng {provider_label}. Hãy kiểm tra bên dưới.")
+        else:
+            st.warning(
+                "⚠️ Không trích xuất được trường thông tin mới nào từ văn bản đã nhập. "
+                "Vui lòng kiểm tra lại API Key trong Secret Vault hoặc bổ sung thông tin rõ ràng hơn (Họ tên, Vị trí, Email, Trường, GPA...)."
+            )
+
+    # -------------------------------------------------------------------------
     # TAB 1: CORE PROFILE & GROUND TRUTH FORM
     # -------------------------------------------------------------------------
+
+    def _load_profile_from_disk(self) -> Dict[str, Any]:
+        """Loads Core Profile fields from GROUND_TRUTH.md and merges location from profile.md."""
+        gt_path = self.project_root / "metadata" / "core" / "GROUND_TRUTH.md"
+        if not gt_path.exists():
+            gt_path = self.project_root / "metadata" / "core" / "GROUND_TRUTH.template.md"
+        content = gt_path.read_text(encoding="utf-8") if gt_path.exists() else ""
+        parsed = SSOTNormalizer.parse_ground_truth(content) if SSOTNormalizer else {}
+
+        prof_path = self.project_root / "metadata" / "core" / "profile.md"
+        if not prof_path.exists():
+            prof_path = self.project_root / "metadata" / "core" / "profile.template.md"
+        if prof_path.exists() and SSOTNormalizer:
+            prof_parsed = SSOTNormalizer.parse_profile(prof_path.read_text(encoding="utf-8"))
+            if prof_parsed.get("location") and not parsed.get("location"):
+                parsed["location"] = prof_parsed["location"]
+        return parsed
 
     def _render_core_profile_tab(self) -> None:
         st.subheader("👤 Hồ Sơ Cá Nhân & Định Danh Tối Cao (Core Profile)")
@@ -227,7 +373,13 @@ class SSOTTabController:
             "Dữ liệu được tự động đồng bộ đồng thời vào `profile.md` và `GROUND_TRUTH.md`."
         )
 
-        # 1. In-Form AI Auto-Fill Scanner
+        # 1. Initialize from disk BEFORE scan button so current_fields and widget keys are ready
+        if "ssot_form_profile_data" not in st.session_state:
+            parsed = self._load_profile_from_disk()
+            st.session_state["ssot_form_profile_data"] = parsed
+            self._sync_profile_widget_keys(parsed)
+
+        # 2. In-Form AI Auto-Fill Scanner
         with st.container(border=True):
             st.markdown("##### 🎙️ Trợ Lý AI: Quét & Tự Động Điền Form")
             st.caption("Dán văn bản tự giới thiệu, bio hoặc lời khai báo bằng ngôn ngữ tự nhiên. AI sẽ quét và tự động điền vào các ô form bên dưới:")
@@ -237,58 +389,47 @@ class SSOTTabController:
                 key="ssot_profile_ai_input",
                 height=90,
             )
-            col_scan_btn, col_scan_mode = st.columns([1, 2])
+            col_scan_btn, _ = st.columns([1, 2])
             with col_scan_btn:
                 scan_clicked = st.button("⚡ Quét & Điền Form", key="ssot_profile_scan_btn", type="primary")
 
-            if scan_clicked and ai_bio_input.strip():
-                with st.spinner("AI đang quét và trích xuất thực thể..."):
-                    api_key = self.vault.get_secret("GEMINI_API_KEY") if self.vault else None
-                    current_fields = st.session_state.get("ssot_form_profile_data", {})
-                    if SSOTNormalizer:
-                        updated_fields = SSOTNormalizer.scan_and_autofill_profile(
+            if scan_clicked:
+                if not ai_bio_input.strip():
+                    st.warning("⚠️ Vui lòng dán văn bản tự giới thiệu trước khi bấm Quét.")
+                elif SSOTNormalizer:
+                    with st.spinner("AI đang quét và trích xuất thực thể..."):
+                        gemini_key = self.vault.get_secret("GEMINI_API_KEY") if self.vault else None
+                        openai_key = self.vault.get_secret("OPENAI_API_KEY") if self.vault else None
+                        current_fields = st.session_state.get("ssot_form_profile_data", {})
+                        updated_fields, meta = SSOTNormalizer.scan_and_autofill_profile_with_meta(
                             raw_text=ai_bio_input,
                             current_data=current_fields,
-                            api_key=api_key,
+                            api_key=gemini_key,
+                            openai_api_key=openai_key,
                         )
                         st.session_state["ssot_form_profile_data"] = updated_fields
-                        st.success("✅ Đã trích xuất và điền tự động vào Form thành công! Hãy xem và chỉnh sửa bên dưới.")
-                    else:
-                        st.error("Lỗi: Không tìm thấy module SSOTNormalizer.")
+                        self._sync_profile_widget_keys(updated_fields)
+                        self._render_scan_feedback(meta)
+                else:
+                    st.error("Lỗi: Không tìm thấy module SSOTNormalizer.")
 
-        # 2. Initialize or load current data from disk if not yet in session
-        if "ssot_form_profile_data" not in st.session_state:
-            # Read from existing GROUND_TRUTH.md or GROUND_TRUTH.template.md
-            gt_path = self.project_root / "metadata" / "core" / "GROUND_TRUTH.md"
-            if not gt_path.exists():
-                gt_path = self.project_root / "metadata" / "core" / "GROUND_TRUTH.template.md"
-
-            content = gt_path.read_text(encoding="utf-8") if gt_path.exists() else ""
-            parsed = SSOTNormalizer.parse_ground_truth(content) if SSOTNormalizer else {}
-            st.session_state["ssot_form_profile_data"] = parsed
-
-        data = st.session_state["ssot_form_profile_data"]
-
-        # 3. Visual Form Fields (2 columns)
+        # 3. Visual Form Fields (2 columns) — bound cleanly via synced session_state widget keys
         st.markdown("##### 📝 Thông Tin Hồ Sơ (Visual Form Fields)")
         c1, c2 = st.columns(2)
         with c1:
-            name_val = st.text_input("Họ và tên đầy đủ:", value=data.get("full_name", ""), key="ssot_input_name")
-            email_val = st.text_input("Địa chỉ Email liên hệ:", value=data.get("email", ""), key="ssot_input_email")
-            phone_val = st.text_input("Số điện thoại:", value=data.get("phone", ""), key="ssot_input_phone")
-            loc_val = st.text_input("Địa điểm (Thành phố, Quốc gia):", value=data.get("location", ""), key="ssot_input_location")
+            name_val = st.text_input("Họ và tên đầy đủ:", key="ssot_input_name")
+            email_val = st.text_input("Địa chỉ Email liên hệ:", key="ssot_input_email")
+            phone_val = st.text_input("Số điện thoại:", key="ssot_input_phone")
+            loc_val = st.text_input("Địa điểm (Thành phố, Quốc gia):", key="ssot_input_location")
 
         with c2:
-            deg_val = st.text_input("Học vị / Tình trạng tốt nghiệp:", value=data.get("degree_status", "Final-Year Student"), key="ssot_input_degree")
-            uni_val = st.text_input("Trường Đại học:", value=data.get("university", ""), key="ssot_input_uni")
-            gpa_val = st.text_input("Điểm tích lũy GPA:", value=data.get("gpa", ""), key="ssot_input_gpa")
-            role_val = st.text_input("Vị trí nghề nghiệp mục tiêu:", value=data.get("target_role", ""), key="ssot_input_role")
+            deg_val = st.text_input("Học vị / Tình trạng tốt nghiệp:", key="ssot_input_degree")
+            uni_val = st.text_input("Trường Đại học:", key="ssot_input_uni")
+            gpa_val = st.text_input("Điểm tích lũy GPA:", key="ssot_input_gpa")
+            role_val = st.text_input("Vị trí nghề nghiệp mục tiêu:", key="ssot_input_role")
 
-        certs_list = data.get("certifications", [])
-        certs_str = "\n".join(certs_list) if isinstance(certs_list, list) else str(certs_list)
         certs_val = st.text_area(
             "Danh sách chứng chỉ đã xác nhận (Mỗi dòng một chứng chỉ):",
-            value=certs_str,
             key="ssot_input_certs",
             height=100,
         )
@@ -335,6 +476,8 @@ class SSOTTabController:
         with btn_reset_profile:
             if st.button("🔄 Tải lại dữ liệu gốc", key="ssot_profile_reset_btn"):
                 st.session_state.pop("ssot_form_profile_data", None)
+                for wkey in self.PROFILE_WIDGET_KEYS:
+                    st.session_state.pop(wkey, None)
                 if hasattr(st, "rerun"):
                     st.rerun()
 
@@ -370,7 +513,32 @@ class SSOTTabController:
 
         selected_exp = st.selectbox("Chọn mục kinh nghiệm:", options=file_options, key="ssot_exp_file_select")
 
-        # 1. In-Form AI Auto-Fill Scanner
+        # 1. Load data from selected file BEFORE scan & form rendering
+        if selected_exp != "➕ Thêm kinh nghiệm mới":
+            target_f = exp_dir / selected_exp
+            if "ssot_loaded_exp_file" not in st.session_state or st.session_state["ssot_loaded_exp_file"] != selected_exp:
+                st.session_state["ssot_loaded_exp_file"] = selected_exp
+                if target_f.exists() and SSOTNormalizer:
+                    parsed = SSOTNormalizer.parse_experience(target_f.read_text(encoding="utf-8"))
+                    st.session_state["ssot_form_exp_data"] = parsed
+                    self._sync_experience_widget_keys(parsed)
+        else:
+            if st.session_state.get("ssot_loaded_exp_file") != "NEW":
+                st.session_state["ssot_loaded_exp_file"] = "NEW"
+                new_exp_data = {
+                    "id": f"exp_entry_{uuid.uuid4().hex[:6]}",
+                    "company": "",
+                    "role": "",
+                    "duration": "01/2024 – Present",
+                    "location": "Hà Nội / TP.HCM",
+                    "department": "Engineering",
+                    "verified_numbers": [],
+                    "bullets": [],
+                }
+                st.session_state["ssot_form_exp_data"] = new_exp_data
+                self._sync_experience_widget_keys(new_exp_data)
+
+        # 2. In-Form AI Auto-Fill Scanner
         with st.container(border=True):
             st.markdown("##### 🎙️ Trợ Lý AI: Quét Lời Kể Kinh Nghiệm")
             st.caption("Dán mô tả công việc, trách nhiệm và thành tích. AI sẽ bóc tách công ty, chức vụ, thời gian, số liệu và chuẩn hóa bullet points:")
@@ -381,59 +549,41 @@ class SSOTTabController:
                 height=90,
             )
             if st.button("⚡ Quét & Điền Form Kinh Nghiệm", key="ssot_exp_scan_btn", type="primary"):
-                if exp_ai_input.strip() and SSOTNormalizer:
+                if not exp_ai_input.strip():
+                    st.warning("⚠️ Vui lòng dán mô tả kinh nghiệm trước khi bấm Quét.")
+                elif SSOTNormalizer:
                     with st.spinner("AI đang quét và chuẩn hóa kinh nghiệm..."):
-                        api_key = self.vault.get_secret("GEMINI_API_KEY") if self.vault else None
+                        gemini_key = self.vault.get_secret("GEMINI_API_KEY") if self.vault else None
+                        openai_key = self.vault.get_secret("OPENAI_API_KEY") if self.vault else None
                         curr = st.session_state.get("ssot_form_exp_data", {})
-                        updated = SSOTNormalizer.scan_and_autofill_experience(
+                        updated, meta = SSOTNormalizer.scan_and_autofill_experience_with_meta(
                             raw_text=exp_ai_input,
                             current_data=curr,
-                            api_key=api_key,
+                            api_key=gemini_key,
+                            openai_api_key=openai_key,
                         )
                         st.session_state["ssot_form_exp_data"] = updated
-                        st.success("✅ Đã quét và cập nhật form thành công!")
-
-        # 2. Load data from selected file if not yet loaded or on switch
-        if selected_exp != "➕ Thêm kinh nghiệm mới":
-            target_f = exp_dir / selected_exp
-            if "ssot_loaded_exp_file" not in st.session_state or st.session_state["ssot_loaded_exp_file"] != selected_exp:
-                st.session_state["ssot_loaded_exp_file"] = selected_exp
-                if target_f.exists() and SSOTNormalizer:
-                    parsed = SSOTNormalizer.parse_experience(target_f.read_text(encoding="utf-8"))
-                    st.session_state["ssot_form_exp_data"] = parsed
-        else:
-            if st.session_state.get("ssot_loaded_exp_file") != "NEW":
-                st.session_state["ssot_loaded_exp_file"] = "NEW"
-                st.session_state["ssot_form_exp_data"] = {
-                    "id": f"exp_entry_{uuid.uuid4().hex[:6]}",
-                    "company": "",
-                    "role": "",
-                    "duration": "01/2024 – Present",
-                    "location": "Hà Nội / TP.HCM",
-                    "department": "Engineering",
-                    "verified_numbers": [],
-                    "bullets": [],
-                }
+                        self._sync_experience_widget_keys(updated)
+                        self._render_scan_feedback(meta)
 
         exp_data = st.session_state.get("ssot_form_exp_data", {})
+        if "ssot_exp_comp" not in st.session_state:
+            self._sync_experience_widget_keys(exp_data)
 
         # 3. Form fields
         col_e1, col_e2 = st.columns(2)
         with col_e1:
-            e_comp = st.text_input("Tên Công ty / Doanh nghiệp:", value=exp_data.get("company", ""), key="ssot_exp_comp")
-            e_role = st.text_input("Chức danh / Vị trí công tác:", value=exp_data.get("role", ""), key="ssot_exp_role")
-            e_dur = st.text_input("Thời gian (MM/YYYY – MM/YYYY):", value=exp_data.get("duration", ""), key="ssot_exp_dur")
+            e_comp = st.text_input("Tên Công ty / Doanh nghiệp:", key="ssot_exp_comp")
+            e_role = st.text_input("Chức danh / Vị trí công tác:", key="ssot_exp_role")
+            e_dur = st.text_input("Thời gian (MM/YYYY – MM/YYYY):", key="ssot_exp_dur")
 
         with col_e2:
-            e_loc = st.text_input("Địa điểm làm việc:", value=exp_data.get("location", ""), key="ssot_exp_loc")
-            e_dept = st.text_input("Phòng ban / Bộ phận:", value=exp_data.get("department", ""), key="ssot_exp_dept")
-            nums_str = ", ".join(exp_data.get("verified_numbers", []))
-            e_nums = st.text_input("Số liệu định lượng neo giữ (Verified Metrics):", value=nums_str, key="ssot_exp_nums")
+            e_loc = st.text_input("Địa điểm làm việc:", key="ssot_exp_loc")
+            e_dept = st.text_input("Phòng ban / Bộ phận:", key="ssot_exp_dept")
+            e_nums = st.text_input("Số liệu định lượng neo giữ (Verified Metrics):", key="ssot_exp_nums")
 
-        bullets_str = "\n".join(exp_data.get("bullets", []))
         e_bullets = st.text_area(
             "Các gạch đầu dòng Harvard Bullet Points (Mỗi dòng một bullet):",
-            value=bullets_str,
             key="ssot_exp_bullets",
             height=130,
         )
@@ -486,7 +636,31 @@ class SSOTTabController:
 
         selected_proj = st.selectbox("Chọn dự án kỹ thuật:", options=file_options, key="ssot_proj_file_select")
 
-        # 1. In-Form AI Auto-Fill Scanner
+        # 1. Load data from file BEFORE scan & form rendering
+        if selected_proj != "➕ Thêm dự án mới":
+            target_f = proj_dir / selected_proj
+            if "ssot_loaded_proj_file" not in st.session_state or st.session_state["ssot_loaded_proj_file"] != selected_proj:
+                st.session_state["ssot_loaded_proj_file"] = selected_proj
+                if target_f.exists() and SSOTNormalizer:
+                    parsed = SSOTNormalizer.parse_project(target_f.read_text(encoding="utf-8"))
+                    st.session_state["ssot_form_proj_data"] = parsed
+                    self._sync_project_widget_keys(parsed)
+        else:
+            if st.session_state.get("ssot_loaded_proj_file") != "NEW":
+                st.session_state["ssot_loaded_proj_file"] = "NEW"
+                new_proj_data = {
+                    "id": f"proj_entry_{uuid.uuid4().hex[:6]}",
+                    "name": "",
+                    "repository": "https://github.com/your-username/repo",
+                    "tech_stack": "Python, SQL, Docker",
+                    "timeline": "2024",
+                    "verified_numbers": [],
+                    "bullets": [],
+                }
+                st.session_state["ssot_form_proj_data"] = new_proj_data
+                self._sync_project_widget_keys(new_proj_data)
+
+        # 2. In-Form AI Auto-Fill Scanner
         with st.container(border=True):
             st.markdown("##### 🎙️ Trợ Lý AI: Quét Mô Tả Dự Án")
             proj_ai_input = st.text_area(
@@ -496,52 +670,38 @@ class SSOTTabController:
                 height=90,
             )
             if st.button("⚡ Quét & Điền Form Dự Án", key="ssot_proj_scan_btn", type="primary"):
-                if proj_ai_input.strip() and SSOTNormalizer:
+                if not proj_ai_input.strip():
+                    st.warning("⚠️ Vui lòng dán mô tả dự án trước khi bấm Quét.")
+                elif SSOTNormalizer:
                     with st.spinner("AI đang quét và chuẩn hóa dự án..."):
-                        api_key = self.vault.get_secret("GEMINI_API_KEY") if self.vault else None
+                        gemini_key = self.vault.get_secret("GEMINI_API_KEY") if self.vault else None
+                        openai_key = self.vault.get_secret("OPENAI_API_KEY") if self.vault else None
                         curr = st.session_state.get("ssot_form_proj_data", {})
-                        updated = SSOTNormalizer.scan_and_autofill_project(
+                        updated, meta = SSOTNormalizer.scan_and_autofill_project_with_meta(
                             raw_text=proj_ai_input,
                             current_data=curr,
-                            api_key=api_key,
+                            api_key=gemini_key,
+                            openai_api_key=openai_key,
                         )
                         st.session_state["ssot_form_proj_data"] = updated
-                        st.success("✅ Đã quét và cập nhật form dự án thành công!")
-
-        # 2. Load data from file if switching
-        if selected_proj != "➕ Thêm dự án mới":
-            target_f = proj_dir / selected_proj
-            if "ssot_loaded_proj_file" not in st.session_state or st.session_state["ssot_loaded_proj_file"] != selected_proj:
-                st.session_state["ssot_loaded_proj_file"] = selected_proj
-                if target_f.exists() and SSOTNormalizer:
-                    parsed = SSOTNormalizer.parse_project(target_f.read_text(encoding="utf-8"))
-                    st.session_state["ssot_form_proj_data"] = parsed
-        else:
-            if st.session_state.get("ssot_loaded_proj_file") != "NEW":
-                st.session_state["ssot_loaded_proj_file"] = "NEW"
-                st.session_state["ssot_form_proj_data"] = {
-                    "id": f"proj_entry_{uuid.uuid4().hex[:6]}",
-                    "name": "",
-                    "repository": "https://github.com/your-username/repo",
-                    "tech_stack": "Python, SQL, Docker",
-                    "timeline": "2024",
-                    "verified_numbers": [],
-                    "bullets": [],
-                }
+                        self._sync_project_widget_keys(updated)
+                        self._render_scan_feedback(meta)
 
         proj_data = st.session_state.get("ssot_form_proj_data", {})
+        if "ssot_proj_name" not in st.session_state:
+            self._sync_project_widget_keys(proj_data)
 
         col_p1, col_p2 = st.columns(2)
         with col_p1:
-            p_name = st.text_input("Tên Dự án:", value=proj_data.get("name", ""), key="ssot_proj_name")
-            p_repo = st.text_input("Kho mã nguồn (GitHub URL):", value=proj_data.get("repository", ""), key="ssot_proj_repo")
+            p_name = st.text_input("Tên Dự án:", key="ssot_proj_name")
+            p_repo = st.text_input("Kho mã nguồn (GitHub URL):", key="ssot_proj_repo")
 
         with col_p2:
-            p_tech = st.text_input("Tech Stack (Ngăn cách bởi dấu phẩy):", value=proj_data.get("tech_stack", ""), key="ssot_proj_tech")
-            p_time = st.text_input("Thời gian thực hiện:", value=proj_data.get("timeline", ""), key="ssot_proj_time")
+            p_tech = st.text_input("Tech Stack (Ngăn cách bởi dấu phẩy):", key="ssot_proj_tech")
+            p_time = st.text_input("Thời gian thực hiện:", key="ssot_proj_time")
 
-        p_nums = st.text_input("Số liệu định lượng neo giữ:", value=", ".join(proj_data.get("verified_numbers", [])), key="ssot_proj_nums")
-        p_bullets = st.text_area("Các bullet points kỹ thuật:", value="\n".join(proj_data.get("bullets", [])), key="ssot_proj_bullets", height=120)
+        p_nums = st.text_input("Số liệu định lượng neo giữ:", key="ssot_proj_nums")
+        p_bullets = st.text_area("Các bullet points kỹ thuật:", key="ssot_proj_bullets", height=120)
 
         if st.button("💾 Lưu Dự Án Này", key="ssot_proj_save_btn", type="primary"):
             raw_nums = [n.strip() for n in p_nums.split(",") if n.strip()]
@@ -644,8 +804,12 @@ class SSOTTabController:
                                 st.session_state.pop("ssot_form_profile_data", None)
                                 st.session_state.pop("ssot_form_exp_data", None)
                                 st.session_state.pop("ssot_form_proj_data", None)
+                                st.session_state.pop("ssot_loaded_exp_file", None)
+                                st.session_state.pop("ssot_loaded_proj_file", None)
                                 st.session_state.pop("ssot_raw_active_file", None)
                                 st.session_state.pop("ssot_raw_content", None)
+                                for wkey in self.PROFILE_WIDGET_KEYS + self.EXP_WIDGET_KEYS + self.PROJ_WIDGET_KEYS:
+                                    st.session_state.pop(wkey, None)
                                 if hasattr(st, "rerun"):
                                     st.rerun()
                             else:
@@ -750,6 +914,147 @@ class SSOTTabController:
                     st.markdown(f"- **`{h['entity_key']}`** (`{h['rel_path']}`): {h['content_text']} *(Số liệu neo: `{nums}`)*")
 
     # -------------------------------------------------------------------------
+    # TAB 0: HARVARD CV OCR & AUTO-IMPORT (DOCLING / MARKER / VISION API)
+    # -------------------------------------------------------------------------
+
+    def _render_cv_ocr_import_tab(self) -> None:
+        st.subheader("📥 OCR & Phân Tích Tự Động CV Harvard Có Sẵn")
+        st.caption(
+            "Tải lên CV Harvard hiện có (PDF số, PDF scan ảnh, PNG/JPG hoặc Markdown). "
+            "Hệ thống áp dụng kiến trúc đa tầng tham chiếu từ `doc-intelligence-plugin` "
+            "(**IBM Docling** bảo toàn Reading Order → **Text-Layer Fast Mode** → **Gemini/OpenAI Vision OCR** → **Tesseract**) "
+            "để tự động bóc tách Hồ sơ, Kinh nghiệm, Dự án và neo số liệu định lượng vào SSOT."
+        )
+
+        if HarvardCVOCRService is None:
+            st.error("Không tìm thấy module `scripts/core/cv_ocr_parser.py`.")
+            return
+
+        ocr_service = HarvardCVOCRService(self.project_root)
+        gemini_key = self.vault.get_secret("GEMINI_API_KEY") if self.vault else None
+        openai_key = self.vault.get_secret("OPENAI_API_KEY") if self.vault else None
+
+        backends = ocr_service.ocr_engine.get_available_backends(
+            has_gemini_key=bool(gemini_key),
+            has_openai_key=bool(openai_key),
+        )
+        active_engines = [k for k, v in backends.items() if v]
+        st.info(
+            f"🔧 **OCR Backends khả dụng:** {', '.join(f'`{e}`' for e in active_engines) if active_engines else '`plain-text only`'}"
+        )
+
+        uploaded = st.file_uploader(
+            "Chọn tệp CV Harvard cần phân tích:",
+            type=["pdf", "png", "jpg", "jpeg", "webp", "md", "txt"],
+            key="ssot_cv_ocr_uploader",
+            help="Hỗ trợ PDF chuẩn Harvard LaTeX, PDF scan ảnh, ảnh chụp màn hình CV (PNG/JPG/WEBP), hoặc Markdown.",
+        )
+
+        col_opt1, col_opt2 = st.columns([2, 1])
+        with col_opt1:
+            force_ocr = st.checkbox(
+                "Bật OCR sâu cho PDF dạng ảnh scan (Docling OCR / Vision API)",
+                value=False,
+                key="ssot_cv_ocr_force",
+                help="Mặc định tắt để giữ nguyên 100% font UTF-8 từ text layer PDF (nhanh). Bật nếu PDF là bản scan ảnh.",
+            )
+        with col_opt2:
+            analyze_clicked = st.button(
+                "🔍 Phân Tích & Bóc Tách CV",
+                key="ssot_cv_ocr_analyze_btn",
+                type="primary",
+                disabled=uploaded is None,
+            )
+
+        if analyze_clicked and uploaded is not None:
+            with st.spinner("Đang thực thi OCR và phân tích cấu trúc CV Harvard..."):
+                file_bytes = uploaded.getvalue()
+                result = ocr_service.analyze_cv_bytes(
+                    file_bytes=file_bytes,
+                    filename=uploaded.name,
+                    force_ocr=force_ocr,
+                    gemini_api_key=gemini_key,
+                    openai_api_key=openai_key,
+                )
+                st.session_state["ssot_cv_ocr_result"] = result
+
+        res = st.session_state.get("ssot_cv_ocr_result")
+        if res is None:
+            return
+
+        if not res.ok:
+            st.error(f"❌ Phân tích CV thất bại: {res.error}")
+            for w in res.warnings:
+                st.warning(f"⚠️ {w}")
+            return
+
+        st.success(
+            f"✅ Đã phân tích CV Harvard thành công! "
+            f"(OCR Engine: `{res.ocr_engine}` | Parser: `{res.parse_provider}` `{res.parse_model}`)"
+        )
+        for w in res.warnings:
+            st.warning(f"⚠️ {w}")
+
+        m1, m2, m3 = st.columns(3)
+        m1.metric("Trường Hồ Sơ", f"{len(res.profile)} trường")
+        m2.metric("Mục Kinh Nghiệm", f"{len(res.experiences)} mục")
+        m3.metric("Dự Án Kỹ Thuật", f"{len(res.projects)} dự án")
+
+        p_tab1, p_tab2, p_tab3, p_tab4 = st.tabs([
+            "👤 Hồ sơ trích xuất",
+            f"🏢 Kinh nghiệm ({len(res.experiences)})",
+            f"💻 Dự án ({len(res.projects)})",
+            "📄 Markdown OCR thô",
+        ])
+        with p_tab1:
+            st.json(res.profile)
+        with p_tab2:
+            if res.experiences:
+                st.json(res.experiences)
+            else:
+                st.info("Không phát hiện mục Kinh nghiệm trong CV.")
+        with p_tab3:
+            if res.projects:
+                st.json(res.projects)
+            else:
+                st.info("Không phát hiện mục Dự án trong CV.")
+        with p_tab4:
+            st.code(res.raw_markdown[:6000], language="markdown")
+
+        st.divider()
+        a_col1, a_col2, _ = st.columns([1.2, 1.8, 1])
+        with a_col1:
+            if st.button("⚡ Điền vào Form Hồ Sơ", key="ssot_cv_ocr_apply_profile_btn"):
+                merged = dict(st.session_state.get("ssot_form_profile_data", {}))
+                merged.update(res.profile)
+                st.session_state["ssot_form_profile_data"] = merged
+                self._sync_profile_widget_keys(merged)
+                st.success("✅ Đã nạp thông tin Hồ sơ vào tab 'Hồ Sơ Cốt Lõi'!")
+        with a_col2:
+            if st.button("💾 Lưu Toàn Bộ vào SSOT (Profile + Kinh nghiệm + Dự án)", key="ssot_cv_ocr_save_all_btn", type="primary"):
+                try:
+                    written = ocr_service.persist_to_ssot(
+                        res,
+                        file_writer=lambda rel, content: self.file_manager.write_content(
+                            rel, content, reason="cv_ocr_import"
+                        ),
+                    )
+                    if res.profile:
+                        st.session_state["ssot_form_profile_data"] = dict(res.profile)
+                        self._sync_profile_widget_keys(res.profile)
+                    st.session_state.pop("ssot_loaded_exp_file", None)
+                    st.session_state.pop("ssot_loaded_proj_file", None)
+                    st.success(f"✅ Đã lưu {len(written)} tệp SSOT: {', '.join(f'`{p}`' for p in written)}")
+                    success, stdout, stderr = self.validator.run_validation()
+                    st.session_state["ssot_validation_result"] = {
+                        "success": success,
+                        "stdout": stdout,
+                        "stderr": stderr,
+                    }
+                except Exception as exc:
+                    st.error(f"❌ Lỗi khi lưu dữ liệu OCR vào SSOT: {exc}")
+
+    # -------------------------------------------------------------------------
     # MASTER RENDER
     # -------------------------------------------------------------------------
 
@@ -766,8 +1071,9 @@ class SSOTTabController:
         st.divider()
 
         # Modern Categorized Form Hub
-        subtab_prof, subtab_exp, subtab_proj, subtab_raw, subtab_backup, subtab_db = st.tabs([
+        subtab_prof, subtab_ocr, subtab_exp, subtab_proj, subtab_raw, subtab_backup, subtab_db = st.tabs([
             "👤 Hồ Sơ Cốt Lõi (Core Profile)",
+            "📥 OCR CV Harvard (PDF / Ảnh)",
             "🏢 Kinh Nghiệm (Experience)",
             "💻 Dự Án (Projects)",
             "📄 Chế Độ Chuyên Gia (Raw Markdown)",
@@ -777,6 +1083,9 @@ class SSOTTabController:
 
         with subtab_prof:
             self._render_core_profile_tab()
+
+        with subtab_ocr:
+            self._render_cv_ocr_import_tab()
 
         with subtab_exp:
             self._render_experience_tab()

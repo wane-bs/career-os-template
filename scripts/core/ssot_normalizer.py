@@ -26,6 +26,14 @@ except ImportError:
     except ImportError:
         DeterministicGuardrailEvaluator = None  # type: ignore
 
+try:
+    from scripts.core.llm_client import LLMClientAdapter
+except ImportError:
+    try:
+        from core.llm_client import LLMClientAdapter
+    except ImportError:
+        LLMClientAdapter = None  # type: ignore
+
 
 class SSOTNormalizer:
     """Core normalization, entity extraction, and markdown serialization engine."""
@@ -313,26 +321,66 @@ class SSOTNormalizer:
     # 2. IN-FORM AI AUTO-FILL / ENTITY EXTRACTION
     # -------------------------------------------------------------------------
 
+    @staticmethod
+    def _is_placeholder_string(val: Any) -> bool:
+        if not isinstance(val, str):
+            return False
+        s = val.strip()
+        return bool(re.fullmatch(r"\[[A-Z0-9_]+\](?:\s*\(.*\))?", s))
+
     @classmethod
-    def scan_and_autofill_profile(
+    def _sanitize_extracted_value(cls, key: str, val: Any) -> Any:
+        if val is None:
+            return None
+        if key == "certifications":
+            if isinstance(val, str):
+                items = [c.strip() for c in re.split(r"[\n,;]+", val) if c.strip()]
+            elif isinstance(val, list):
+                items = [str(c).strip() for c in val if str(c).strip()]
+            else:
+                items = []
+            items = [c for c in items if not cls._is_placeholder_string(c) and "[SAMPLE_VERIFIED_CERTIFICATION" not in c]
+            return items or None
+        if isinstance(val, list):
+            cleaned_list = [str(x).strip() for x in val if str(x).strip() and not cls._is_placeholder_string(str(x))]
+            return cleaned_list or None
+        s = str(val).strip()
+        if not s or cls._is_placeholder_string(s) or s.lower() in {"null", "none", "n/a", "unknown"}:
+            return None
+        return s
+
+    @staticmethod
+    def _compute_changed_fields(before: Dict[str, Any], after: Dict[str, Any], ignore_keys: Tuple[str, ...] = ("target_track",)) -> List[str]:
+        changed: List[str] = []
+        for k, v in after.items():
+            if k in ignore_keys:
+                continue
+            if before.get(k) != v and v not in ("", [], None):
+                changed.append(k)
+        return changed
+
+    @classmethod
+    def scan_and_autofill_profile_with_meta(
         cls,
         raw_text: str,
         current_data: Optional[Dict[str, Any]] = None,
         api_key: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        openai_api_key: Optional[str] = None,
+    ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         """
         Scans natural language declaration and fills Core Profile fields.
-        Uses Gemini API if api_key provided; otherwise falls back to deterministic heuristic regex.
+        Returns (updated_data, meta) where meta reports provider, model, changed_fields, and error.
         """
-        res = dict(current_data or {})
+        before = dict(current_data or {})
+        res = dict(before)
         cleaned_text = raw_text.strip()
         if not cleaned_text:
-            return res
+            return res, {"provider": "none", "model": "", "changed_fields": [], "error": "Văn bản đầu vào trống."}
 
-        # Try Gemini API if available
-        if api_key:
-            llm_result = cls._call_gemini_json_extractor(
-                api_key=api_key,
+        api_error: Optional[str] = None
+        if (api_key or openai_api_key) and LLMClientAdapter is not None:
+            adapter = LLMClientAdapter()
+            llm_res = adapter.extract_json(
                 prompt=cleaned_text,
                 target_schema={
                     "full_name": "string (Họ và tên đầy đủ)",
@@ -343,39 +391,78 @@ class SSOTNormalizer:
                     "major": "string (Chuyên ngành học)",
                     "degree_status": "string (Học vị ví dụ Final-Year Student / Graduate)",
                     "gpa": "string (Điểm số ví dụ 3.05/4.0 hoặc 7.53/10)",
-                    "target_role": "string (Vị trí nghề nghiệp mục tiêu)",
+                    "target_role": "string (Vị trí nghề nghiệp mục tiêu / Headline chuyên môn)",
                     "certifications": ["array of strings (Danh sách chứng chỉ đã đạt được)"],
                 },
-                system_instruction="Bạn là AI chuyên gia bóc tách hồ sơ nhân sự. Hãy trích xuất thông tin định danh từ văn bản tiếng Việt/Anh sang JSON chuẩn xác.",
+                system_instruction="Bạn là AI chuyên gia bóc tách hồ sơ nhân sự. Hãy trích xuất thông tin định danh từ văn bản tiếng Việt hoặc tiếng Anh sang JSON chuẩn xác. Chỉ điền các trường có trong văn bản; trường không có để chuỗi rỗng hoặc mảng rỗng.",
+                gemini_api_key=api_key,
+                openai_api_key=openai_api_key,
             )
-            if llm_result:
-                for k, v in llm_result.items():
-                    if v and (not res.get(k) or str(res.get(k)).startswith("[")):
-                        res[k] = v
-                return res
+            if llm_res.ok and isinstance(llm_res.data, dict):
+                for k, v in llm_res.data.items():
+                    clean_v = cls._sanitize_extracted_value(k, v)
+                    if clean_v is not None:
+                        res[k] = clean_v
+                        if k == "target_role":
+                            res["target_track"] = clean_v
+                changed = cls._compute_changed_fields(before, res)
+                return res, {
+                    "provider": llm_res.provider,
+                    "model": llm_res.model,
+                    "changed_fields": changed,
+                    "error": None,
+                }
+            api_error = llm_res.error
 
-        # Fallback: Deterministic Heuristic Regex Parser
-        return cls._heuristic_autofill_profile(cleaned_text, res)
+        # Fallback: Deterministic Heuristic Regex Parser (EN + VI)
+        heuristic_out = cls._heuristic_autofill_profile(cleaned_text, res)
+        changed = cls._compute_changed_fields(before, heuristic_out)
+        return heuristic_out, {
+            "provider": "heuristic",
+            "model": "offline-regex",
+            "changed_fields": changed,
+            "error": api_error,
+        }
 
     @classmethod
-    def scan_and_autofill_experience(
+    def scan_and_autofill_profile(
         cls,
         raw_text: str,
         current_data: Optional[Dict[str, Any]] = None,
         api_key: Optional[str] = None,
+        openai_api_key: Optional[str] = None,
     ) -> Dict[str, Any]:
+        """Backward-compatible wrapper returning only the updated profile dict."""
+        updated, _ = cls.scan_and_autofill_profile_with_meta(
+            raw_text=raw_text,
+            current_data=current_data,
+            api_key=api_key,
+            openai_api_key=openai_api_key,
+        )
+        return updated
+
+    @classmethod
+    def scan_and_autofill_experience_with_meta(
+        cls,
+        raw_text: str,
+        current_data: Optional[Dict[str, Any]] = None,
+        api_key: Optional[str] = None,
+        openai_api_key: Optional[str] = None,
+    ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         """
         Scans natural language declaration for Work Experience.
-        Extracts company, role, duration, location, verified_numbers, and Google XYZ bullets.
+        Returns (updated_data, meta).
         """
-        res = dict(current_data or {})
+        before = dict(current_data or {})
+        res = dict(before)
         cleaned_text = raw_text.strip()
         if not cleaned_text:
-            return res
+            return res, {"provider": "none", "model": "", "changed_fields": [], "error": "Văn bản đầu vào trống."}
 
-        if api_key:
-            llm_result = cls._call_gemini_json_extractor(
-                api_key=api_key,
+        api_error: Optional[str] = None
+        if (api_key or openai_api_key) and LLMClientAdapter is not None:
+            adapter = LLMClientAdapter()
+            llm_res = adapter.extract_json(
                 prompt=cleaned_text,
                 target_schema={
                     "company": "string (Tên công ty / tổ chức)",
@@ -387,37 +474,72 @@ class SSOTNormalizer:
                     "verified_numbers": ["array of strings (toàn bộ số liệu % hoặc định lượng xuất hiện trong bullets)"],
                 },
                 system_instruction="Bạn là chuyên gia cố vấn CV Harvard. Hãy chuẩn hóa lời kể kinh nghiệm làm việc thành các bullet points định lượng mạnh mẽ theo chuẩn Action Verb + Google XYZ.",
+                gemini_api_key=api_key,
+                openai_api_key=openai_api_key,
             )
-            if llm_result:
-                for k, v in llm_result.items():
-                    if v:
-                        res[k] = v
-                # Ensure all extracted numbers are grounded
+            if llm_res.ok and isinstance(llm_res.data, dict):
+                for k, v in llm_res.data.items():
+                    clean_v = cls._sanitize_extracted_value(k, v)
+                    if clean_v is not None:
+                        res[k] = clean_v
                 all_bullet_text = " ".join(res.get("bullets", []))
                 extracted_nums = cls._extract_numbers(all_bullet_text)
                 clean_nums = sorted(list({n for n in extracted_nums if not n.startswith("[")}))
                 res["verified_numbers"] = clean_nums or res.get("verified_numbers", [])
-                return res
+                changed = cls._compute_changed_fields(before, res)
+                return res, {
+                    "provider": llm_res.provider,
+                    "model": llm_res.model,
+                    "changed_fields": changed,
+                    "error": None,
+                }
+            api_error = llm_res.error
 
-        # Fallback: Heuristic extraction
-        return cls._heuristic_autofill_experience(cleaned_text, res)
+        heuristic_out = cls._heuristic_autofill_experience(cleaned_text, res)
+        changed = cls._compute_changed_fields(before, heuristic_out)
+        return heuristic_out, {
+            "provider": "heuristic",
+            "model": "offline-regex",
+            "changed_fields": changed,
+            "error": api_error,
+        }
 
     @classmethod
-    def scan_and_autofill_project(
+    def scan_and_autofill_experience(
         cls,
         raw_text: str,
         current_data: Optional[Dict[str, Any]] = None,
         api_key: Optional[str] = None,
+        openai_api_key: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Scans natural language declaration for Technical Project."""
-        res = dict(current_data or {})
+        """Backward-compatible wrapper returning only the updated experience dict."""
+        updated, _ = cls.scan_and_autofill_experience_with_meta(
+            raw_text=raw_text,
+            current_data=current_data,
+            api_key=api_key,
+            openai_api_key=openai_api_key,
+        )
+        return updated
+
+    @classmethod
+    def scan_and_autofill_project_with_meta(
+        cls,
+        raw_text: str,
+        current_data: Optional[Dict[str, Any]] = None,
+        api_key: Optional[str] = None,
+        openai_api_key: Optional[str] = None,
+    ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+        """Scans natural language declaration for Technical Project and returns (updated_data, meta)."""
+        before = dict(current_data or {})
+        res = dict(before)
         cleaned_text = raw_text.strip()
         if not cleaned_text:
-            return res
+            return res, {"provider": "none", "model": "", "changed_fields": [], "error": "Văn bản đầu vào trống."}
 
-        if api_key:
-            llm_result = cls._call_gemini_json_extractor(
-                api_key=api_key,
+        api_error: Optional[str] = None
+        if (api_key or openai_api_key) and LLMClientAdapter is not None:
+            adapter = LLMClientAdapter()
+            llm_res = adapter.extract_json(
                 prompt=cleaned_text,
                 target_schema={
                     "name": "string (Tên dự án)",
@@ -428,17 +550,51 @@ class SSOTNormalizer:
                     "verified_numbers": ["array of strings (toàn bộ số liệu định lượng xuất hiện trong dự án)"],
                 },
                 system_instruction="Bạn là Technical Architect chuyên gia đánh giá dự án công nghệ. Hãy chuẩn hóa mô tả dự án thành các thành tựu kỹ thuật định lượng cao.",
+                gemini_api_key=api_key,
+                openai_api_key=openai_api_key,
             )
-            if llm_result:
-                for k, v in llm_result.items():
-                    if v:
-                        res[k] = v
+            if llm_res.ok and isinstance(llm_res.data, dict):
+                for k, v in llm_res.data.items():
+                    clean_v = cls._sanitize_extracted_value(k, v)
+                    if clean_v is not None:
+                        res[k] = clean_v
                 all_bullet_text = " ".join(res.get("bullets", []))
                 extracted_nums = cls._extract_numbers(all_bullet_text)
                 res["verified_numbers"] = sorted(list({n for n in extracted_nums if not n.startswith("[")}))
-                return res
+                changed = cls._compute_changed_fields(before, res)
+                return res, {
+                    "provider": llm_res.provider,
+                    "model": llm_res.model,
+                    "changed_fields": changed,
+                    "error": None,
+                }
+            api_error = llm_res.error
 
-        return cls._heuristic_autofill_project(cleaned_text, res)
+        heuristic_out = cls._heuristic_autofill_project(cleaned_text, res)
+        changed = cls._compute_changed_fields(before, heuristic_out)
+        return heuristic_out, {
+            "provider": "heuristic",
+            "model": "offline-regex",
+            "changed_fields": changed,
+            "error": api_error,
+        }
+
+    @classmethod
+    def scan_and_autofill_project(
+        cls,
+        raw_text: str,
+        current_data: Optional[Dict[str, Any]] = None,
+        api_key: Optional[str] = None,
+        openai_api_key: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Backward-compatible wrapper returning only the updated project dict."""
+        updated, _ = cls.scan_and_autofill_project_with_meta(
+            raw_text=raw_text,
+            current_data=current_data,
+            api_key=api_key,
+            openai_api_key=openai_api_key,
+        )
+        return updated
 
     # -------------------------------------------------------------------------
     # 3. DETERMINISTIC HEURISTIC PARSERS (OFFLINE ENGINE)
@@ -463,30 +619,83 @@ class SSOTNormalizer:
         if gpa_match:
             out["gpa"] = gpa_match.group(1).replace(" ", "")
 
-        # Full Name heuristic
-        name_match = re.search(r"(?:tôi là|họ và tên[:\s]+|họ tên[:\s]+|tên[:\s]+)([A-ZÀ-Ỹa-zà-ỹ\s]{3,35})(?:,|\.|\n|sinh viên|học tại|tốt nghiệp)", text, re.IGNORECASE)
+        # Full Name heuristic (Vietnamese prefix -> English prefix -> CV header line 1)
+        name_match = re.search(
+            r"(?:tôi là|họ và tên[:\s]+|họ tên[:\s]+|tên[:\s]+|full\s*name\s*[:\-]\s*|name\s*[:\-]\s*)"
+            r"([A-ZÀ-Ỹa-zà-ỹ,\s]{3,40})(?:,|\.|\n|sinh viên|học tại|tốt nghiệp|$)",
+            text,
+            re.IGNORECASE,
+        )
         if name_match:
-            out["full_name"] = name_match.group(1).strip()
+            out["full_name"] = name_match.group(1).strip().strip(",")
+        else:
+            lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+            if lines:
+                first_line = lines[0]
+                section_headers = {
+                    "summary", "profile", "about", "bio", "experience", "education",
+                    "skills", "objective", "contact", "resume", "curriculum vitae", "cv",
+                }
+                tokens = [t for t in re.split(r"[\s,]+", first_line) if t]
+                if (
+                    2 <= len(tokens) <= 5
+                    and len(first_line) <= 50
+                    and first_line.lower() not in section_headers
+                    and not re.search(r"[@:|/\\0-9]", first_line)
+                    and re.fullmatch(r"[A-ZÀ-Ỹa-zà-ỹ,\.\-\s]+", first_line)
+                    and all(tok[0].isupper() for tok in tokens)
+                ):
+                    out["full_name"] = first_line
 
-        # University heuristic
-        uni_match = re.search(r"(?:đại học|trường đại học|đh|học tại|tốt nghiệp tại)\s+([A-ZÀ-Ỹa-zà-ỹ0-9\s-]{3,40})(?:,|\.|\n|chuyên ngành|khoa)", text, re.IGNORECASE)
+        # University heuristic (VI + EN)
+        uni_match = re.search(
+            r"(?:đại học|trường đại học|đh|học tại|tốt nghiệp tại|university\s*[:\-]?|education\s*[:\-]?)\s+"
+            r"([A-ZÀ-Ỹa-zà-ỹ0-9\s\-&]{3,50})(?:,|\.|\n|chuyên ngành|khoa|gpa|$)",
+            text,
+            re.IGNORECASE,
+        )
         if uni_match:
             out["university"] = uni_match.group(1).strip()
 
-        # Target Role
-        role_match = re.search(r"(?:ứng tuyển|mục tiêu|nhắm đến|vị trí|định hướng|chức danh)[:\s]+(?:vào\s+)?(?:vị trí\s+)?([A-Za-z0-9\s\-/]{3,35}?)(?:,|\.|\n|$)", text, re.IGNORECASE)
+        # Target Role (VI + EN prefixes -> CV pipe-separated headline)
+        role_match = re.search(
+            r"(?:ứng tuyển|mục tiêu|nhắm đến|vị trí|định hướng|chức danh|target\s*role|role|title|position)"
+            r"[:\s]+(?:vào\s+)?(?:vị trí\s+)?([A-Za-z0-9\s\-/&|]{3,65}?)(?:,|\.|\n|$)",
+            text,
+            re.IGNORECASE,
+        )
         if role_match:
             role_val = role_match.group(1).strip()
             out["target_role"] = role_val
             out["target_track"] = role_val
+        else:
+            role_keywords = (
+                "engineer", "analyst", "developer", "scientist", "specialist", "architect",
+                "manager", "consultant", "director", "lead", "intern", "researcher",
+                "designer", "officer", "controller", "quant", "auditor", "governance",
+                "kỹ sư", "chuyên viên", "phân tích", "quản lý",
+            )
+            lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+            for ln in lines[:4]:
+                if ln == out.get("full_name"):
+                    continue
+                if len(ln) <= 90 and ("|" in ln or any(kw in ln.lower() for kw in role_keywords)):
+                    if not ln.lower().startswith(("summary", "experience", "education", "skills")):
+                        out["target_role"] = ln
+                        out["target_track"] = ln
+                        break
 
-        # Location heuristic
-        loc_match = re.search(r"(?:ở|sống tại|tại|địa chỉ)[:\s]+([A-ZÀ-Ỹa-zà-ỹ\s,]{3,35})(?:,|\.|\n|$)", text, re.IGNORECASE)
+        # Location heuristic (VI + EN)
+        loc_match = re.search(
+            r"(?:ở|sống tại|địa chỉ|location\s*[:\-]|based\s+in)\s*[:\s]*([A-ZÀ-Ỹa-zà-ỹ\s,]{3,40})(?:\.|\n|$)",
+            text,
+            re.IGNORECASE,
+        )
         if loc_match:
-            out["location"] = loc_match.group(1).strip()
+            out["location"] = loc_match.group(1).strip().strip(",")
 
         # Certifications heuristic
-        cert_match = re.search(r"(?:chứng chỉ|certificate|cert)[:\s]+([^\n\.]+)", text, re.IGNORECASE)
+        cert_match = re.search(r"(?:chứng chỉ|certifications?|certificates?|cert)[:\s]+([^\n\.]+)", text, re.IGNORECASE)
         if cert_match:
             raw_c = cert_match.group(1).strip()
             c_list = re.split(r",|\bvà\b|\band\b", raw_c)
@@ -805,7 +1014,7 @@ class SSOTNormalizer:
         return "\n".join(lines)
 
     # -------------------------------------------------------------------------
-    # 5. GEMINI API JSON EXTRACTOR
+    # 5. GEMINI / OPENAI JSON EXTRACTOR (DELEGATED TO LLMClientAdapter)
     # -------------------------------------------------------------------------
 
     @classmethod
@@ -815,48 +1024,17 @@ class SSOTNormalizer:
         prompt: str,
         target_schema: Dict[str, Any],
         system_instruction: str,
+        openai_api_key: Optional[str] = None,
     ) -> Optional[Dict[str, Any]]:
-        """Invokes Gemini REST API to reliably extract structured JSON from user text."""
-        url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
-        schema_desc = json.dumps(target_schema, ensure_ascii=False, indent=2)
-
-        payload = {
-            "contents": [
-                {
-                    "parts": [
-                        {
-                            "text": (
-                                f"{system_instruction}\n\n"
-                                f"Hãy trích xuất thông tin từ đoạn văn bản dưới đây và trả về DUY NHẤT một đối tượng JSON tuân thủ đúng cấu trúc schema sau:\n"
-                                f"```json\n{schema_desc}\n```\n\n"
-                                f"Văn bản người dùng:\n\"\"\"\n{prompt}\n\"\"\""
-                            )
-                        }
-                    ]
-                }
-            ],
-            "generationConfig": {
-                "temperature": 0.1,
-                "responseMimeType": "application/json",
-            },
-        }
-
-        try:
-            req = urllib.request.Request(
-                url,
-                data=json.dumps(payload).encode("utf-8"),
-                headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=12) as resp:
-                resp_data = json.loads(resp.read().decode("utf-8"))
-                candidates = resp_data.get("candidates", [])
-                if candidates:
-                    parts = candidates[0].get("content", {}).get("parts", [])
-                    if parts:
-                        text_out = parts[0].get("text", "")
-                        return json.loads(text_out)
-        except Exception:
+        """Invokes centralized LLMClientAdapter to extract structured JSON."""
+        if LLMClientAdapter is None:
             return None
-
-        return None
+        adapter = LLMClientAdapter()
+        result = adapter.extract_json(
+            prompt=prompt,
+            target_schema=target_schema,
+            system_instruction=system_instruction,
+            gemini_api_key=api_key,
+            openai_api_key=openai_api_key,
+        )
+        return result.data if (result.ok and isinstance(result.data, dict)) else None

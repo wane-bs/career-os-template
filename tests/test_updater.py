@@ -282,7 +282,7 @@ class TestDownloadAndVerification(unittest.TestCase):
         checksum_text = f"\ufeff{self.genuine_hash}  {self.asset_name}\n"
         checksum_bytes = checksum_text.encode("utf-8")
 
-        def side_effect(req, timeout=30):
+        def side_effect(req, timeout=30, **kwargs):
             url = req.full_url if hasattr(req, "full_url") else str(req)
             resp = MagicMock()
             resp.__enter__.return_value = resp
@@ -312,7 +312,7 @@ class TestDownloadAndVerification(unittest.TestCase):
         checksum_text = f"\ufeff{self.genuine_hash}  {self.asset_name}\n"
         checksum_bytes = checksum_text.encode("utf-8")
 
-        def side_effect(req, timeout=30):
+        def side_effect(req, timeout=30, **kwargs):
             url = req.full_url if hasattr(req, "full_url") else str(req)
             resp = MagicMock()
             resp.__enter__.return_value = resp
@@ -343,7 +343,7 @@ class TestDownloadAndVerification(unittest.TestCase):
         checksum_text = f"{self.genuine_hash}  dist\\{self.asset_name}\n"
         checksum_bytes = checksum_text.encode("utf-8")
 
-        def side_effect(req, timeout=30):
+        def side_effect(req, timeout=30, **kwargs):
             url = req.full_url if hasattr(req, "full_url") else str(req)
             resp = MagicMock()
             resp.__enter__.return_value = resp

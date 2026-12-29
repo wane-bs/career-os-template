@@ -934,10 +934,16 @@ class CareerOSDatabase:
                         ("active_profile_id", json.dumps(default_id), now),
                     )
 
+            primary_model = "gemini-2.5-flash"
+            try:
+                from .llm_client import LLMConfigManager
+                primary_model = LLMConfigManager(self.project_root).get_primary_gemini_model()
+            except Exception:
+                pass
             default_models = [
-                ("ssot_autofill", "google", "gemini-2.0-flash", 0.1, 1024),
-                ("cv_tailor", "google", "gemini-2.0-flash", 0.2, 2048),
-                ("interview_drill", "google", "gemini-2.0-flash", 0.6, 1024),
+                ("ssot_autofill", "google", primary_model, 0.1, 1024),
+                ("cv_tailor", "google", primary_model, 0.2, 2048),
+                ("interview_drill", "google", primary_model, 0.6, 1024),
             ]
             for feat, prov, mod, temp, max_tok in default_models:
                 conn.execute(

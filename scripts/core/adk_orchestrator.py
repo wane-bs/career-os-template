@@ -350,11 +350,17 @@ class AIProviderGateway:
     def build_adk_agent(
         self,
         name: str = "CareerOSOrchestrator",
-        model: str = "gemini-2.0-flash",
+        model: Optional[str] = None,
         loop_mode: bool = False,
         max_iterations: int = 5,
     ) -> Any:
         """Constructs an ADK LlmAgent or LoopAgent with registered tools and lifecycle hooks."""
+        if not model:
+            try:
+                from .llm_client import LLMConfigManager
+                model = LLMConfigManager(self.workspace_dir).get_primary_gemini_model()
+            except Exception:
+                model = "gemini-2.5-flash"
         llm_agent_cls, _, _ = _load_adk_classes()
         if not ADK_AVAILABLE or llm_agent_cls is None:
             raise RuntimeError("google-adk is not installed or importable.")

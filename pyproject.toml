@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "career-os"
-version = "2.1.0"
+version = "2.2.0"
 description = "CareerOS: Precision Single-Page Harvard Resume Tailoring, SSOT Grounding & Multi-Modal Agent Engine"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -31,6 +31,7 @@ dependencies = [
     "mcp>=2.0.0",
     "keyring>=24.0.0",
     "pyyaml>=6.0",
+    "certifi>=2024.8.30",
 ]
 
 [project.optional-dependencies]

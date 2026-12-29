@@ -6,10 +6,17 @@ Tests heuristic entity extraction, Markdown table parsing, YAML frontmatter extr
 and bidirectional serialization compliance.
 """
 
+import io
+import json
+import ssl
 import unittest
+import urllib.error
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
+from scripts.core.llm_client import LLMClientAdapter, LLMConfigManager, SafeSSLContextBuilder
 from scripts.core.ssot_normalizer import SSOTNormalizer
+from scripts.ui.tab_ssot import SSOTTabController
 
 
 class TestSSOTNormalizer(unittest.TestCase):
@@ -145,6 +152,172 @@ verified_numbers:
         self.assertTrue(serialized.startswith("---\n"))
         self.assertIn('id: "fintech_dashboard"', serialized)
         self.assertIn('Real-Time FinTech Dashboard', serialized)
+
+    def test_heuristic_autofill_english_cv_header(self):
+        """Verify offline heuristic extracts name and role from English CV header without prefixes."""
+        cv_header = (
+            "Jordan, Tran Minh\n"
+            "Data Engineer | ETL Specialist | Data Governance\n"
+            "SUMMARY\n"
+            "Engineering-focused data platform builder who can also enable AI/ML systems."
+        )
+        updated, meta = SSOTNormalizer.scan_and_autofill_profile_with_meta(
+            raw_text=cv_header,
+            current_data={"full_name": "[CANDIDATE_NAME]", "target_role": "[TARGET_ROLE]"},
+            api_key=None,
+            openai_api_key=None,
+        )
+        self.assertEqual(updated.get("full_name"), "Jordan, Tran Minh")
+        self.assertIn("Data Engineer", updated.get("target_role", ""))
+        self.assertEqual(meta.get("provider"), "heuristic")
+        self.assertIn("full_name", meta.get("changed_fields", []))
+        self.assertIn("target_role", meta.get("changed_fields", []))
+
+    def test_rescan_overwrites_previous_values(self):
+        """Verify a second active scan overwrites non-placeholder fields while preserving unmentioned ones."""
+        existing = {
+            "full_name": "Old Candidate Name",
+            "email": "old@example.com",
+            "gpa": "3.50/4.0",
+            "target_role": "Junior Analyst",
+        }
+        new_bio = "Name: Alex Nguyen\nTarget Role: Senior Data Engineer\nLocation: Ho Chi Minh City"
+        updated, meta = SSOTNormalizer.scan_and_autofill_profile_with_meta(
+            raw_text=new_bio,
+            current_data=existing,
+            api_key=None,
+        )
+        self.assertEqual(updated.get("full_name"), "Alex Nguyen")
+        self.assertEqual(updated.get("target_role"), "Senior Data Engineer")
+        self.assertEqual(updated.get("location"), "Ho Chi Minh City")
+        # Unmentioned fields remain intact
+        self.assertEqual(updated.get("email"), "old@example.com")
+        self.assertEqual(updated.get("gpa"), "3.50/4.0")
+        self.assertIn("full_name", meta.get("changed_fields", []))
+
+    def test_llm_adapter_fallback_gemini_to_openai_and_redaction(self):
+        """Verify Gemini HTTP failure automatically falls back to OpenAI and never leaks API keys."""
+        fake_gemini_key = "AIzaSyFAKEKEY12345678901234567890123"
+        fake_openai_key = "sk-FAKEOPENAIKEY12345678901234567890"
+
+        openai_body = json.dumps({
+            "choices": [{
+                "message": {
+                    "content": json.dumps({
+                        "full_name": "Jordan, Tran Minh",
+                        "target_role": "Data Engineer",
+                        "email": "",
+                    })
+                }
+            }]
+        }).encode("utf-8")
+
+        class _FakeResp:
+            def __init__(self, payload: bytes):
+                self._payload = payload
+
+            def read(self) -> bytes:
+                return self._payload
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        def _fake_urlopen(req, timeout=20, context=None):
+            url = req.full_url if hasattr(req, "full_url") else str(req)
+            if "generativelanguage.googleapis.com" in url:
+                raise urllib.error.HTTPError(
+                    url=url,
+                    code=404,
+                    msg="Not Found",
+                    hdrs=None,
+                    fp=io.BytesIO(b'{"error":{"message":"Model not found"}}'),
+                )
+            if "api.openai.com" in url:
+                return _FakeResp(openai_body)
+            raise AssertionError(f"Unexpected URL: {url}")
+
+        with patch("urllib.request.urlopen", side_effect=_fake_urlopen):
+            updated, meta = SSOTNormalizer.scan_and_autofill_profile_with_meta(
+                raw_text="Jordan, Tran Minh\nData Engineer",
+                current_data={"full_name": "[CANDIDATE_NAME]", "target_role": "[TARGET_ROLE]"},
+                api_key=fake_gemini_key,
+                openai_api_key=fake_openai_key,
+            )
+
+        self.assertEqual(meta.get("provider"), "openai")
+        self.assertEqual(updated.get("full_name"), "Jordan, Tran Minh")
+        self.assertEqual(updated.get("target_role"), "Data Engineer")
+        self.assertNotIn(fake_gemini_key, str(meta))
+        self.assertNotIn(fake_openai_key, str(meta))
+
+    def test_llm_adapter_error_reporting_redacts_keys(self):
+        """Verify error messages redact API keys when all providers fail."""
+        fake_key = "AIzaSySECRETKEY999999999999999999999"
+        adapter = LLMClientAdapter()
+
+        with patch("urllib.request.urlopen", side_effect=RuntimeError(f"SSL failure with key {fake_key}")):
+            res = adapter.extract_json(
+                prompt="test",
+                target_schema={"full_name": "string"},
+                system_instruction="extract",
+                gemini_api_key=fake_key,
+            )
+
+        self.assertFalse(res.ok)
+        self.assertIsNotNone(res.error)
+        self.assertNotIn(fake_key, res.error or "")
+        self.assertIn("[REDACTED_KEY]", res.error or "")
+
+    def test_safe_ssl_context_and_config_manager(self):
+        """Verify SafeSSLContextBuilder returns SSLContext and LLMConfigManager loads template.config.json."""
+        ctx = SafeSSLContextBuilder.build()
+        self.assertIsInstance(ctx, ssl.SSLContext)
+        cfg = LLMConfigManager()
+        self.assertTrue(len(cfg.get_gemini_models()) >= 1)
+        self.assertTrue(len(cfg.get_openai_models()) >= 1)
+        self.assertGreater(cfg.get_timeout_seconds(), 0)
+
+    def test_streamlit_widget_key_sync_helpers(self):
+        """Verify SSOTTabController syncs profile, experience, and project dicts into widget session_state keys."""
+        fake_state = {
+            "ssot_input_name": "[CANDIDATE_NAME]",
+            "ssot_input_role": "[TARGET_ROLE]",
+            "ssot_exp_comp": "",
+            "ssot_proj_name": "",
+        }
+        SSOTTabController._sync_profile_widget_keys(
+            {
+                "full_name": "Jordan, Tran Minh",
+                "email": "jordan@example.com",
+                "target_role": "Data Engineer",
+                "certifications": ["Cert A", "Cert B"],
+            },
+            session_state=fake_state,
+        )
+        self.assertEqual(fake_state["ssot_input_name"], "Jordan, Tran Minh")
+        self.assertEqual(fake_state["ssot_input_email"], "jordan@example.com")
+        self.assertEqual(fake_state["ssot_input_role"], "Data Engineer")
+        self.assertEqual(fake_state["ssot_input_certs"], "Cert A\nCert B")
+
+        SSOTTabController._sync_experience_widget_keys(
+            {"company": "DataCorp", "role": "ETL Engineer", "verified_numbers": ["40%"], "bullets": ["Built ETL."]},
+            session_state=fake_state,
+        )
+        self.assertEqual(fake_state["ssot_exp_comp"], "DataCorp")
+        self.assertEqual(fake_state["ssot_exp_role"], "ETL Engineer")
+        self.assertEqual(fake_state["ssot_exp_nums"], "40%")
+        self.assertEqual(fake_state["ssot_exp_bullets"], "Built ETL.")
+
+        SSOTTabController._sync_project_widget_keys(
+            {"name": "Lakehouse Engine", "tech_stack": ["Python", "SQL"], "bullets": ["Reduced latency by 30%."]},
+            session_state=fake_state,
+        )
+        self.assertEqual(fake_state["ssot_proj_name"], "Lakehouse Engine")
+        self.assertEqual(fake_state["ssot_proj_tech"], "Python, SQL")
+        self.assertEqual(fake_state["ssot_proj_bullets"], "Reduced latency by 30%.")
 
 
 if __name__ == "__main__":

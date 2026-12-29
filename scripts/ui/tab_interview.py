@@ -509,12 +509,15 @@ class QuestionGenerator:
             "Role Deliverables": self.generate_role_deliverables_questions(ctx),
         }
 
-    def expand_questions_with_gemini(
-        self, ctx: ParsedApplicationContext, api_key: str
-    ) -> List[Dict[str, Any]]:
-        """Invokes Gemini API via REST to generate tailored interview drill questions."""
-        if not api_key:
-            return []
+    def expand_questions_with_ai_meta(
+        self,
+        ctx: ParsedApplicationContext,
+        api_key: Optional[str] = None,
+        openai_api_key: Optional[str] = None,
+    ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+        """Invokes centralized LLMClientAdapter (Gemini -> OpenAI fallback) to generate interview drills."""
+        if not api_key and not openai_api_key:
+            return [], {"provider": "none", "model": "", "error": "Chưa cấu hình API Key."}
 
         prompt_text = (
             f"You are a Principal Technical Interviewer and Hiring Director for the role '{ctx.role}' at '{ctx.company}'. "
@@ -535,38 +538,45 @@ class QuestionGenerator:
             f"Do not include any Markdown fences like ```json, only return raw JSON."
         )
 
-        url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
-        payload_data = {
-            "contents": [{"parts": [{"text": prompt_text}]}],
-            "generationConfig": {"temperature": 0.7, "maxOutputTokens": 1024},
-        }
-
         try:
-            req_data = json.dumps(payload_data).encode("utf-8")
-            req = urllib.request.Request(
-                url,
-                data=req_data,
-                headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
-                method="POST",
+            try:
+                from scripts.core.llm_client import LLMClientAdapter
+            except ImportError:
+                from core.llm_client import LLMClientAdapter
+            adapter = LLMClientAdapter()
+            llm_res = adapter.generate_json_array(
+                prompt_text=prompt_text,
+                system_instruction="You are a Principal Technical Interviewer. Return strictly valid JSON.",
+                gemini_api_key=api_key,
+                openai_api_key=openai_api_key,
+                temperature=0.7,
+                max_output_tokens=1024,
             )
-            with urllib.request.urlopen(req, timeout=20) as resp:
-                res_body = json.loads(resp.read().decode("utf-8"))
+            if llm_res.ok and isinstance(llm_res.data, list):
+                questions: List[Dict[str, Any]] = []
+                for idx, q in enumerate(llm_res.data, start=1):
+                    if isinstance(q, dict):
+                        q["id"] = f"ai_drill_{idx}"
+                        q["category"] = "AI Expanded Questions"
+                        questions.append(q)
+                return questions, {"provider": llm_res.provider, "model": llm_res.model, "error": None}
+            return [], {"provider": llm_res.provider or "none", "model": llm_res.model or "", "error": llm_res.error}
+        except Exception as exc:
+            return [], {"provider": "none", "model": "", "error": str(exc)[:160]}
 
-            candidates = res_body.get("candidates", [])
-            if not candidates:
-                return []
-            raw_ai_text = candidates[0].get("content", {}).get("parts", [{}])[0].get("text", "")
-            clean_json_str = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_ai_text.strip(), flags=re.MULTILINE)
-            parsed_questions = json.loads(clean_json_str)
-
-            if isinstance(parsed_questions, list):
-                for idx, q in enumerate(parsed_questions, start=1):
-                    q["id"] = f"ai_drill_{idx}"
-                    q["category"] = "AI Expanded Questions"
-                return parsed_questions
-        except Exception:
-            return []
-        return []
+    def expand_questions_with_gemini(
+        self,
+        ctx: ParsedApplicationContext,
+        api_key: str,
+        openai_api_key: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        """Backward-compatible wrapper returning generated interview drill questions."""
+        questions, _ = self.expand_questions_with_ai_meta(
+            ctx=ctx,
+            api_key=api_key,
+            openai_api_key=openai_api_key,
+        )
+        return questions
 
 
 class InterviewNotesManager:
@@ -607,31 +617,35 @@ class InterviewTabController:
         self.generator = QuestionGenerator()
         self.notes_mgr = InterviewNotesManager()
 
-    def _resolve_gemini_api_key(self) -> Optional[str]:
-        """Resolves GEMINI_API_KEY from OS Secret Vault, environment, or .env without exposing secrets."""
+    def _resolve_api_key(self, key_name: str) -> Optional[str]:
+        """Resolves an API key from OS Secret Vault, environment, or .env without exposing secrets."""
         try:
             try:
                 from scripts.core.secret_vault import CompliantSecretVault
             except ImportError:
                 from core.secret_vault import CompliantSecretVault
-            vault_key = CompliantSecretVault().get_secret("GEMINI_API_KEY")
+            vault_key = CompliantSecretVault().get_secret(key_name)
             if vault_key and not vault_key.startswith("your_") and not vault_key.startswith("placeholder"):
                 return vault_key.strip()
         except Exception:
             pass
-        key = os.environ.get("GEMINI_API_KEY")
+        key = os.environ.get(key_name)
         if key and not key.startswith("your_") and not key.startswith("placeholder"):
             return key.strip()
         env_file = self.project_root / ".env"
         if env_file.exists():
             try:
                 env_text = env_file.read_text(encoding="utf-8")
-                match = re.search(r"^GEMINI_API_KEY=(?!\s*your_|\s*placeholder|\s*$)(.+)$", env_text, re.MULTILINE)
+                match = re.search(rf"^{re.escape(key_name)}=(?!\s*your_|\s*placeholder|\s*$)(.+)$", env_text, re.MULTILINE)
                 if match and match.group(1).strip():
                     return match.group(1).strip()
             except Exception:
                 pass
         return None
+
+    def _resolve_gemini_api_key(self) -> Optional[str]:
+        """Resolves GEMINI_API_KEY from OS Secret Vault, environment, or .env without exposing secrets."""
+        return self._resolve_api_key("GEMINI_API_KEY")
 
     def render(self) -> None:
         """Main rendering entry point for the Interview Prep tab."""
@@ -698,8 +712,12 @@ class InterviewTabController:
 
         # Telemetry & AI Expansion Section
         telemetry = get_environment_telemetry()
-        has_gemini = telemetry.get("api_keys_status", {}).get("GEMINI_API_KEY", False)
-        gemini_key = self._resolve_gemini_api_key() if has_gemini else None
+        api_status = telemetry.get("api_keys_status", {})
+        has_gemini = api_status.get("GEMINI_API_KEY", False)
+        has_openai = api_status.get("OPENAI_API_KEY", False)
+        gemini_key = self._resolve_api_key("GEMINI_API_KEY") if has_gemini else None
+        openai_key = self._resolve_api_key("OPENAI_API_KEY") if has_openai else None
+        has_any_ai = bool(gemini_key or openai_key)
 
         ai_cache_key = f"iv_ai_q_{selected_app_name}"
         if ai_cache_key not in st.session_state:
@@ -707,23 +725,26 @@ class InterviewTabController:
 
         c_ai1, c_ai2 = st.columns([2.5, 1])
         with c_ai1:
-            if has_gemini and gemini_key:
-                st.success("✨ Gemini AI đã kết nối. Bạn có thể mở rộng sinh các câu hỏi phỏng vấn chuyên sâu theo ngữ cảnh thực tế.")
+            if has_any_ai:
+                st.success("✨ AI đã kết nối (Gemini / OpenAI). Bạn có thể mở rộng sinh các câu hỏi phỏng vấn chuyên sâu theo ngữ cảnh thực tế.")
             else:
                 st.info(
                     "💡 Chế độ Ngoại tuyến Thông minh (Smart Offline Mode) đang hoạt động với 0 phụ thuộc Cloud. "
-                    "Thêm GEMINI_API_KEY vào Secret Vault (OS Keyring) ở thanh bên để mở rộng sinh câu hỏi AI."
+                    "Thêm GEMINI_API_KEY hoặc OPENAI_API_KEY vào Secret Vault (OS Keyring) ở thanh bên để mở rộng sinh câu hỏi AI."
                 )
         with c_ai2:
-            if has_gemini and gemini_key:
-                if st.button("✨ Mở rộng với Gemini AI", key="iv_expand_ai_btn", type="secondary"):
-                    with st.spinner("Đang kết nối Gemini AI để phân tích và mở rộng câu hỏi..."):
-                        ai_results = self.generator.expand_questions_with_gemini(ctx, gemini_key)
+            if has_any_ai:
+                if st.button("✨ Mở rộng với AI", key="iv_expand_ai_btn", type="secondary"):
+                    with st.spinner("Đang kết nối AI để phân tích và mở rộng câu hỏi..."):
+                        ai_results, ai_meta = self.generator.expand_questions_with_ai_meta(
+                            ctx, api_key=gemini_key, openai_api_key=openai_key
+                        )
                         if ai_results:
                             st.session_state[ai_cache_key] = ai_results
-                            st.success(f"Đã tạo thêm {len(ai_results)} câu hỏi từ Gemini AI!")
+                            st.success(f"Đã tạo thêm {len(ai_results)} câu hỏi từ {ai_meta.get('provider', 'AI').upper()} (`{ai_meta.get('model', '')}`)!")
                         else:
-                            st.warning("Không thể tạo câu hỏi qua Gemini API. Đang sử dụng câu hỏi offline mặc định.")
+                            err_detail = ai_meta.get("error") or "Không có phản hồi hợp lệ"
+                            st.warning(f"Không thể tạo câu hỏi qua AI API ({err_detail}). Đang sử dụng câu hỏi offline mặc định.")
 
         # Question Bank Generation
         question_dict = self.generator.generate_all_questions(ctx)
@@ -791,11 +812,11 @@ class InterviewTabController:
         if selected_q:
             st.info(f"**Đang thực hành:** {selected_q['question']}")
 
-        # Track loaded notes per application
+        # Track loaded notes per application using a per-app bound widget key (fixes Streamlit key shadowing)
         loaded_notes = self.notes_mgr.load_notes(selected_app_dir)
-        notes_state_key = f"iv_notes_content_{selected_app_name}"
-        if notes_state_key not in st.session_state:
-            st.session_state[notes_state_key] = loaded_notes
+        notes_widget_key = f"iv_notes_area_{selected_app_name}"
+        if notes_widget_key not in st.session_state:
+            st.session_state[notes_widget_key] = loaded_notes
 
         col_act1, col_act2 = st.columns([1.5, 2.5])
         with col_act1:
@@ -808,18 +829,15 @@ class InterviewTabController:
                     f"- **[A] Hành động (Action)**: Các bước kỹ thuật đã thực hiện, công nghệ sử dụng, giải pháp khắc phục rào cản...\n"
                     f"- **[R] Kết quả (Result)**: Số liệu đo lường cụ thể (%, thời gian, chi phí), tác động đến tổ chức...\n"
                 )
-                current_text = st.session_state.get(notes_state_key, "")
-                st.session_state[notes_state_key] = current_text + star_template
-                st.rerun()
+                current_text = st.session_state.get(notes_widget_key, "")
+                st.session_state[notes_widget_key] = current_text + star_template
 
         notes_input = st.text_area(
             "Nội dung ghi chú & Câu trả lời (Markdown):",
-            value=st.session_state.get(notes_state_key, loaded_notes),
             height=280,
-            key="iv_notes_area",
+            key=notes_widget_key,
             help="Ghi chú được lưu trữ trực tiếp vào tệp interview_notes.md trong thư mục ứng tuyển.",
         )
-        st.session_state[notes_state_key] = notes_input
 
         if st.button("💾 Lưu ghi chú (Save Notes)", key="iv_save_notes_btn", type="primary"):
             success = self.notes_mgr.save_notes(selected_app_dir, notes_input)

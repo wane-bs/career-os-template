@@ -23,9 +23,12 @@ hiddenimports = [
     "streamlit.runtime.scriptrunner.magic_funcs",
     "keyring",
     "yaml",
+    "certifi",
     "scripts.core.config",
     "scripts.core.version",
     "scripts.core.updater",
+    "scripts.core.llm_client",
+    "scripts.core.cv_ocr_parser",
     "scripts.core.latex_adapter",
     "scripts.core.guardrails",
     "scripts.core.sentinels",
@@ -73,10 +76,11 @@ def safe_collect_data(pkg: str):
     except Exception:
         return []
 
-for pkg in ["streamlit", "google-adk", "google.adk", "google-genai", "google.genai", "mcp", "keyring", "pyyaml"]:
+for pkg in ["streamlit", "google-adk", "google.adk", "google-genai", "google.genai", "mcp", "keyring", "pyyaml", "certifi"]:
     datas += safe_copy_metadata(pkg)
 
 datas += safe_collect_data("streamlit")
+datas += safe_collect_data("certifi")
 
 # Embed application data: ui_app.py, scripts/, cv/, metadata/, template.config.json, .env.example, .agents/
 # Strict security exclusion: .env, .git/, dist/, tests/, __pycache__/, *.pyc, PDF/aux files

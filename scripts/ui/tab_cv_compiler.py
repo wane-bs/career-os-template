@@ -360,11 +360,14 @@ ats_target_keywords: []
             except Exception:
                 pass
 
+        jd_widget_key = f"cv_jd_text_{app_dir.name}"
+        if jd_widget_key not in st.session_state:
+            st.session_state[jd_widget_key] = initial_content
+
         jd_text = st.text_area(
             "Nội dung Job Description (JD dạng văn bản hoặc HTML thô):",
-            value=initial_content,
             height=200,
-            key="cv_jd_text",
+            key=jd_widget_key,
             help="Dán nội dung JD từ bài tuyển dụng. Hệ thống sẽ bóc tách từ khóa và cấu trúc 4 phần tự động.",
         )
 

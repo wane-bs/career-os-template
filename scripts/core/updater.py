@@ -31,7 +31,7 @@ except ImportError:
     try:
         from scripts.core.version import APP_VERSION, GITHUB_REPO
     except ImportError:
-        APP_VERSION = "2.1.0"
+        APP_VERSION = "2.2.0"
         GITHUB_REPO = "wane-bs/career-os-template"
 
 
@@ -233,8 +233,18 @@ class AutoUpdaterService:
             },
         )
 
+        ssl_ctx = None
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as response:
+            try:
+                from scripts.core.llm_client import SafeSSLContextBuilder
+            except ImportError:
+                from core.llm_client import SafeSSLContextBuilder
+            ssl_ctx = SafeSSLContextBuilder.build()
+        except Exception:
+            ssl_ctx = None
+
+        try:
+            with urllib.request.urlopen(req, timeout=timeout, context=ssl_ctx) as response:
                 status_code = getattr(response, "status", 200)
                 if status_code != 200:
                     return UpdateInfo(
@@ -346,12 +356,22 @@ class AutoUpdaterService:
                     pass
 
         # 1. Download asset with streaming chunks and progress reporting
+        ssl_ctx = None
+        try:
+            try:
+                from scripts.core.llm_client import SafeSSLContextBuilder
+            except ImportError:
+                from core.llm_client import SafeSSLContextBuilder
+            ssl_ctx = SafeSSLContextBuilder.build()
+        except Exception:
+            ssl_ctx = None
+
         try:
             req_asset = urllib.request.Request(
                 update_info.asset_download_url,
                 headers={"User-Agent": self.USER_AGENT, "Accept": "application/octet-stream"},
             )
-            with urllib.request.urlopen(req_asset, timeout=60) as resp, open(asset_path, "wb") as out_f:
+            with urllib.request.urlopen(req_asset, timeout=60, context=ssl_ctx) as resp, open(asset_path, "wb") as out_f:
                 content_len = resp.headers.get("Content-Length")
                 total_size = int(content_len) if content_len and content_len.isdigit() else update_info.asset_size
                 downloaded = 0
@@ -376,7 +396,7 @@ class AutoUpdaterService:
                 update_info.checksum_url,
                 headers={"User-Agent": self.USER_AGENT},
             )
-            with urllib.request.urlopen(req_cs, timeout=30) as resp:
+            with urllib.request.urlopen(req_cs, timeout=30, context=ssl_ctx) as resp:
                 cs_raw = resp.read()
                 checksum_path.write_bytes(cs_raw)
         except Exception as e:
