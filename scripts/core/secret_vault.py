@@ -87,6 +87,7 @@ class CompliantSecretVault:
 
         try:
             keyring.set_password(self.service_name, key_name, value)
+            self._ephemeral_store.pop(key_name, None)
             return True
         except Exception:
             self._ephemeral_store[key_name] = value

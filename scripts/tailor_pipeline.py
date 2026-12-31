@@ -18,7 +18,12 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from core.config import TemplateConfig, resolve_workspace_root
+from core.config import (
+    TemplateConfig,
+    resolve_workspace_root,
+    resolve_active_profile_root,
+    parse_yaml_frontmatter,
+)
 from core.latex_adapter import LaTeXSafeAdapter
 from core.guardrails import DeterministicGuardrailEvaluator
 
@@ -37,9 +42,9 @@ class TailoredBulletSignature:
 class TailorEngine:
     """Orchestrates payload validation, SSOT grounding, and LaTeX block replacement."""
 
-    def __init__(self, workspace_root: Path, config: Optional[TemplateConfig] = None):
-        self.workspace_root = workspace_root
-        self.config = config or TemplateConfig(workspace_root / "template.config.json")
+    def __init__(self, workspace_root: Optional[Path] = None, config: Optional[TemplateConfig] = None):
+        self.workspace_root = (workspace_root or resolve_workspace_root(SCRIPT_DIR.parent)).resolve()
+        self.config = config or TemplateConfig(self.workspace_root / "template.config.json")
         self.guardrail = DeterministicGuardrailEvaluator(self.config)
 
     def load_ssot_portfolio_registry(self) -> Dict[str, Dict[str, Any]]:
@@ -55,33 +60,47 @@ class TailorEngine:
                 continue
             try:
                 content = md_file.read_text(encoding="utf-8")
-                fm_match = re.match(r"^---\s*\r?\n(.*?)\r?\n---\s*\r?\n(.*)$", content, re.DOTALL)
-                if not fm_match:
+                meta, body = parse_yaml_frontmatter(content)
+                if not meta:
                     continue
 
-                fm_text, body = fm_match.groups()
-                entry_data: Dict[str, Any] = {"raw_content": body, "file_path": str(md_file)}
+                raw_id = meta.get("id")
+                if raw_id is None:
+                    continue
+                entity_id = str(raw_id).strip()
+                if not entity_id:
+                    continue
 
-                for line in fm_text.splitlines():
-                    if line.startswith("id:"):
-                        entry_data["id"] = line.split(":", 1)[1].strip().strip('"').strip("'")
-                    elif line.startswith("verified_numbers:"):
-                        raw_nums = re.findall(r'["\']([^"\']+)["\']', line)
-                        entry_data["verified_numbers"] = raw_nums
-                    elif line.startswith("role:"):
-                        entry_data["role"] = line.split(":", 1)[1].strip().strip('"').strip("'")
-                    elif line.startswith("company:"):
-                        entry_data["company"] = line.split(":", 1)[1].strip().strip('"').strip("'")
-                    elif line.startswith("name:"):
-                        entry_data["name"] = line.split(":", 1)[1].strip().strip('"').strip("'")
-                    elif line.startswith("tech_stack:"):
-                        entry_data["tech_stack"] = line.split(":", 1)[1].strip().strip('"').strip("'")
-                    elif line.startswith("repo_url:"):
-                        entry_data["repo_url"] = line.split(":", 1)[1].strip().strip('"').strip("'")
+                entry_data: Dict[str, Any] = {
+                    "id": entity_id,
+                    "raw_content": body,
+                    "file_path": str(md_file),
+                }
 
-                entity_id = entry_data.get("id")
-                if entity_id:
-                    registry[entity_id] = entry_data
+                raw_vnums = meta.get("verified_numbers")
+                if isinstance(raw_vnums, list):
+                    entry_data["verified_numbers"] = [str(x) for x in raw_vnums if x is not None]
+                elif raw_vnums is not None:
+                    entry_data["verified_numbers"] = [str(raw_vnums)]
+                else:
+                    entry_data["verified_numbers"] = []
+
+                for scalar_key in ("role", "company", "name", "duration", "location"):
+                    val = meta.get(scalar_key)
+                    if val is not None:
+                        entry_data[scalar_key] = str(val)
+
+                raw_tech = meta.get("tech_stack") if meta.get("tech_stack") is not None else meta.get("technologies")
+                if isinstance(raw_tech, list):
+                    entry_data["tech_stack"] = ", ".join(str(x) for x in raw_tech if x is not None)
+                elif raw_tech is not None:
+                    entry_data["tech_stack"] = str(raw_tech)
+
+                raw_repo = meta.get("repo_url") if meta.get("repo_url") is not None else meta.get("repository")
+                if raw_repo is not None:
+                    entry_data["repo_url"] = str(raw_repo)
+
+                registry[entity_id] = entry_data
             except Exception:
                 pass
 
@@ -93,50 +112,83 @@ class TailorEngine:
         parsed_experiences: List[Dict[str, Any]] = []
         parsed_projects: List[Dict[str, Any]] = []
 
-        summary = payload_dict.get("summary") or payload_dict.get("professional_summary", "")
+        raw_summary = payload_dict.get("summary")
+        if raw_summary is None:
+            raw_summary = payload_dict.get("professional_summary")
+        if raw_summary is None:
+            summary = ""
+        elif isinstance(raw_summary, str):
+            summary = raw_summary
+        elif isinstance(raw_summary, (dict, list)):
+            summary = json.dumps(raw_summary, ensure_ascii=False)
+        else:
+            summary = str(raw_summary)
+
+        def _coerce_bullet_text(b_item: Any) -> str:
+            raw_t = b_item.get("text", "") if isinstance(b_item, dict) else b_item
+            if raw_t is None:
+                return ""
+            if isinstance(raw_t, str):
+                return raw_t
+            if isinstance(raw_t, (dict, list)):
+                return json.dumps(raw_t, ensure_ascii=False)
+            return str(raw_t)
 
         for exp in payload_dict.get("experiences", []):
+            if not isinstance(exp, dict):
+                continue
             exp_bullets = []
-            exp_entity_id = exp.get("entity_id") or exp.get("id", "")
+            exp_entity_id = str(exp.get("entity_id") or exp.get("id") or "")
             for b in exp.get("bullets", []):
                 b_dict = b if isinstance(b, dict) else {}
-                bullet_source_id = b_dict.get("source_entity_id") or exp_entity_id
+                bullet_source_id = str(b_dict.get("source_entity_id") or exp_entity_id)
                 bullet_obj = TailoredBulletSignature(
-                    id=b_dict.get("id", "b_anon") if isinstance(b, dict) else "b_anon",
+                    id=str(b_dict.get("id", "b_anon")) if isinstance(b, dict) else "b_anon",
                     source_entity_id=bullet_source_id,
-                    raw_text=b_dict.get("text", "") if isinstance(b, dict) else str(b),
+                    raw_text=_coerce_bullet_text(b),
                     keywords=b_dict.get("keywords", []) if isinstance(b, dict) else [],
                 )
                 exp_bullets.append(bullet_obj)
                 all_bullets.append(bullet_obj)
 
             parsed_experiences.append({
-                "company": exp.get("company", "[COMPANY]"),
-                "role": exp.get("role", "[ROLE]"),
-                "duration": exp.get("duration", "[DURATION]"),
-                "location": exp.get("location", "[LOCATION]"),
+                "company": str(exp.get("company", "[COMPANY]")) if exp.get("company") is not None else "[COMPANY]",
+                "role": str(exp.get("role", "[ROLE]")) if exp.get("role") is not None else "[ROLE]",
+                "duration": str(exp.get("duration", "[DURATION]")) if exp.get("duration") is not None else "[DURATION]",
+                "location": str(exp.get("location", "[LOCATION]")) if exp.get("location") is not None else "[LOCATION]",
                 "bullets": exp_bullets,
             })
 
         for proj in payload_dict.get("projects", []):
+            if not isinstance(proj, dict):
+                continue
             proj_bullets = []
-            proj_entity_id = proj.get("entity_id") or proj.get("id", "")
+            proj_entity_id = str(proj.get("entity_id") or proj.get("id") or "")
             for b in proj.get("bullets", []):
                 b_dict = b if isinstance(b, dict) else {}
-                bullet_source_id = b_dict.get("source_entity_id") or proj_entity_id
+                bullet_source_id = str(b_dict.get("source_entity_id") or proj_entity_id)
                 bullet_obj = TailoredBulletSignature(
-                    id=b_dict.get("id", "b_anon") if isinstance(b, dict) else "b_anon",
+                    id=str(b_dict.get("id", "b_anon")) if isinstance(b, dict) else "b_anon",
                     source_entity_id=bullet_source_id,
-                    raw_text=b_dict.get("text", "") if isinstance(b, dict) else str(b),
+                    raw_text=_coerce_bullet_text(b),
                     keywords=b_dict.get("keywords", []) if isinstance(b, dict) else [],
                 )
                 proj_bullets.append(bullet_obj)
                 all_bullets.append(bullet_obj)
 
+            raw_tech = proj.get("tech_stack", "[TECH_STACK]")
+            if isinstance(raw_tech, list):
+                tech_str = ", ".join(str(x) for x in raw_tech if x is not None)
+            elif raw_tech is None:
+                tech_str = "[TECH_STACK]"
+            else:
+                tech_str = str(raw_tech)
+
+            raw_repo = proj.get("repo_url") if proj.get("repo_url") is not None else proj.get("repository", "")
             parsed_projects.append({
-                "name": proj.get("name", "[PROJECT_NAME]"),
-                "tech_stack": proj.get("tech_stack", "[TECH_STACK]"),
-                "repo_url": proj.get("repo_url") or proj.get("repository", ""),
+                "name": str(proj.get("name", "[PROJECT_NAME]")) if proj.get("name") is not None else "[PROJECT_NAME]",
+                "tech_stack": tech_str,
+                "repo_url": str(raw_repo) if raw_repo is not None else "",
                 "bullets": proj_bullets,
             })
 
@@ -155,20 +207,22 @@ class TailorEngine:
             return payload
 
         if "tailored_bullets" in payload:
-            registry = ssot_registry or self.load_ssot_portfolio_registry()
+            registry = ssot_registry if ssot_registry is not None else self.load_ssot_portfolio_registry()
             exps: Dict[str, Dict[str, Any]] = {}
             projs: Dict[str, Dict[str, Any]] = {}
 
             for b in payload.get("tailored_bullets", []):
-                b_dict = b if isinstance(b, dict) else {}
-                eid = b_dict.get("source_entity_id", "")
+                b_dict = b if isinstance(b, dict) else {"text": str(b)}
+                eid = str(b_dict.get("source_entity_id", ""))
                 meta = registry.get(eid, {})
                 if eid.startswith("proj") or "tech_stack" in meta:
                     if eid not in projs:
+                        raw_tech = meta.get("tech_stack", "")
+                        tech_val = ", ".join(str(x) for x in raw_tech) if isinstance(raw_tech, list) else str(raw_tech or "")
                         projs[eid] = {
-                            "name": meta.get("name", eid),
-                            "tech_stack": meta.get("tech_stack", ""),
-                            "repo_url": meta.get("repo_url", ""),
+                            "name": str(meta.get("name", eid)),
+                            "tech_stack": tech_val,
+                            "repo_url": str(meta.get("repo_url") or meta.get("repository") or ""),
                             "entity_id": eid,
                             "bullets": [],
                         }
@@ -176,10 +230,10 @@ class TailorEngine:
                 else:
                     if eid not in exps:
                         exps[eid] = {
-                            "company": meta.get("company", eid),
-                            "role": meta.get("role", ""),
-                            "duration": meta.get("duration", ""),
-                            "location": meta.get("location", ""),
+                            "company": str(meta.get("company", eid)),
+                            "role": str(meta.get("role", "")),
+                            "duration": str(meta.get("duration", "")),
+                            "location": str(meta.get("location", "")),
                             "entity_id": eid,
                             "bullets": [],
                         }
@@ -209,14 +263,68 @@ class TailorEngine:
         normalized = self.normalize_payload(payload_data, reg)
         return self.render_latex_template(template_content, normalized, reg)
 
+    def _collect_summary_ssot_numbers(self, ssot_registry: Dict[str, Dict[str, Any]]) -> set:
+        """Collect all grounded numeric tokens from ssot_registry and metadata/core/."""
+        all_ssot_nums = set()
+        for entity in ssot_registry.values():
+            for v in entity.get("verified_numbers", []):
+                if v is not None:
+                    v_str = str(v)
+                    all_ssot_nums.add(v_str)
+                    all_ssot_nums.update(DeterministicGuardrailEvaluator.extract_numeric_tokens(v_str))
+            raw_content = entity.get("raw_content", "")
+            if raw_content:
+                all_ssot_nums.update(
+                    DeterministicGuardrailEvaluator.extract_clean_metrics_from_content(str(raw_content))
+                )
+
+        core_dir = self.workspace_root / "metadata" / "core"
+        if core_dir.exists():
+            for md_file in core_dir.glob("*.md"):
+                if md_file.name == "AGENTS.md":
+                    continue
+                try:
+                    raw = md_file.read_text(encoding="utf-8")
+                    _, body = parse_yaml_frontmatter(raw)
+                    all_ssot_nums.update(
+                        DeterministicGuardrailEvaluator.extract_numeric_tokens(body or raw)
+                    )
+                except Exception:
+                    pass
+
+        return {n for n in all_ssot_nums if not n.startswith("[")}
+
+    def _check_text_safety(self, text: str, context_label: str) -> List[str]:
+        """Validate a text field for forbidden academic terms, local path leakage, and secrets."""
+        errs: List[str] = []
+        if not text:
+            return errs
+        for term, reason in self.config.forbidden_academic_terms:
+            if term in text:
+                errs.append(f"[ERR_FORBIDDEN_TERM - {context_label}] Found forbidden term '{term}' ({reason}).")
+        for lp in self.config.leakage_patterns:
+            if re.search(lp, text):
+                errs.append(f"[ERR_LOCAL_PATH_LEAKAGE - {context_label}] Matches prohibited path pattern '{lp}'.")
+        for sp in self.config.secret_patterns:
+            if re.search(sp, text):
+                errs.append(f"[ERR_SECRET_LEAKAGE - {context_label}] Matches prohibited secret pattern '{sp}'.")
+        return errs
+
     def render_latex_template(
         self,
         template_content: str,
         payload_data: Dict[str, Any],
         ssot_registry: Dict[str, Dict[str, Any]],
     ) -> Tuple[bool, str, List[str]]:
-        """Validate payload grounding and substitute blocks into LaTeX."""
-        all_bullets, experiences, projects, summary = self.parse_payload(payload_data)
+        """Validate payload grounding, summary veracity, text safety, and substitute blocks into LaTeX."""
+        has_tailored_bullets = "tailored_bullets" in payload_data
+        has_structured_sections = "experiences" in payload_data or "projects" in payload_data
+
+        working_payload = payload_data
+        if has_tailored_bullets and not has_structured_sections:
+            working_payload = self.normalize_payload(payload_data, ssot_registry)
+
+        all_bullets, experiences, projects, summary = self.parse_payload(working_payload)
 
         # 1. Assert Complete & Grounded via Guardrails per entry
         all_errors: List[str] = []
@@ -226,6 +334,83 @@ class TailorEngine:
         for proj in projects:
             _, errs = self.guardrail.verify_groundedness(proj["bullets"], ssot_registry)
             all_errors.extend(errs)
+
+        # Also validate tailored_bullets when supplied alongside experiences/projects
+        if has_tailored_bullets and has_structured_sections:
+            tb_raw = working_payload.get("tailored_bullets", [])
+            if isinstance(tb_raw, list) and tb_raw:
+                tb_sigs = []
+                for idx, b in enumerate(tb_raw, start=1):
+                    b_dict = b if isinstance(b, dict) else {}
+                    raw_tb_text = b_dict.get("text", "") if isinstance(b, dict) else b
+                    tb_text = (
+                        ""
+                        if raw_tb_text is None
+                        else (
+                            raw_tb_text
+                            if isinstance(raw_tb_text, str)
+                            else (
+                                json.dumps(raw_tb_text, ensure_ascii=False)
+                                if isinstance(raw_tb_text, (dict, list))
+                                else str(raw_tb_text)
+                            )
+                        )
+                    )
+                    sig = TailoredBulletSignature(
+                        id=str(b_dict.get("id", f"tb_{idx}")),
+                        source_entity_id=str(b_dict.get("source_entity_id", "")),
+                        raw_text=tb_text,
+                        keywords=b_dict.get("keywords", []) if isinstance(b_dict.get("keywords"), list) else [],
+                    )
+                    tb_sigs.append(sig)
+                    all_errors.extend(self._check_text_safety(sig.raw_text, f"tailored_bullets[{idx}]"))
+                _, tb_errs = self.guardrail.verify_groundedness(tb_sigs, ssot_registry)
+                all_errors.extend(tb_errs)
+
+        # 1b. Validate summary / professional_summary numeric grounding and safety
+        summary_candidates: List[Tuple[str, str]] = []
+        for key in ("summary", "professional_summary"):
+            val = working_payload.get(key)
+            if val is None:
+                continue
+            val_str = (
+                val
+                if isinstance(val, str)
+                else (json.dumps(val, ensure_ascii=False) if isinstance(val, (dict, list)) else str(val))
+            )
+            if val_str.strip():
+                summary_candidates.append((key, val_str))
+
+        if summary_candidates:
+            all_ssot_nums = self._collect_summary_ssot_numbers(ssot_registry)
+            for s_key, s_val in summary_candidates:
+                gen_nums = DeterministicGuardrailEvaluator.extract_numeric_tokens(s_val)
+                clean_summary_nums = {n for n in gen_nums if not n.startswith("[")}
+                hallucinated = clean_summary_nums - all_ssot_nums
+                if hallucinated:
+                    all_errors.append(
+                        f"[ERR_HALLUCINATED_NUMERIC - Summary] Detected unverified numbers "
+                        f"{sorted(hallucinated)} in '{s_key}'."
+                    )
+                all_errors.extend(self._check_text_safety(s_val, s_key))
+
+        # 1c. Validate top-level & entry metadata + all bullet texts for forbidden terms, leakage, and secrets
+        for top_key in ("company", "target_role"):
+            val = working_payload.get(top_key)
+            if val is not None:
+                all_errors.extend(self._check_text_safety(str(val), top_key))
+
+        for idx, exp in enumerate(experiences):
+            for mk in ("company", "role", "duration", "location"):
+                all_errors.extend(self._check_text_safety(str(exp.get(mk, "")), f"experiences[{idx}].{mk}"))
+            for b_idx, b in enumerate(exp["bullets"]):
+                all_errors.extend(self._check_text_safety(b.raw_text, f"experiences[{idx}].bullets[{b_idx}]"))
+
+        for idx, proj in enumerate(projects):
+            for mk in ("name", "tech_stack", "repo_url"):
+                all_errors.extend(self._check_text_safety(str(proj.get(mk, "")), f"projects[{idx}].{mk}"))
+            for b_idx, b in enumerate(proj["bullets"]):
+                all_errors.extend(self._check_text_safety(b.raw_text, f"projects[{idx}].bullets[{b_idx}]"))
 
         rendered_tex = template_content
 
@@ -360,7 +545,10 @@ def main() -> int:
         parser.print_help()
         return 1
 
-    engine = TailorEngine(WORKSPACE_ROOT)
+    ws_root = resolve_workspace_root(SCRIPT_DIR.parent)
+    active_root = resolve_active_profile_root(ws_root)
+    config = TemplateConfig(ws_root / "template.config.json")
+    engine = TailorEngine(active_root, config=config)
     ssot_registry = engine.load_ssot_portfolio_registry()
 
     if not args.payload.exists():
@@ -377,16 +565,17 @@ def main() -> int:
     if args.template:
         template_path = args.template
     else:
-        template_path = WORKSPACE_ROOT / "cv" / "Harvard_Master_Resume.tex"
+        template_path = active_root / "cv" / "Harvard_Master_Resume.tex"
         if not template_path.exists():
-            template_path = WORKSPACE_ROOT / "cv" / "Harvard_Master_Resume.template.tex"
+            template_path = active_root / "cv" / "Harvard_Master_Resume.template.tex"
 
     if not template_path.exists():
         sys.stderr.write(f"❌ Error: Template LaTeX file not found at {template_path}\n")
         return 1
 
     template_content = template_path.read_text(encoding="utf-8")
-    is_valid, rendered_latex, errors = engine.render_latex_template(template_content, payload_data, ssot_registry)
+    normalized_payload = engine.normalize_payload(payload_data, ssot_registry)
+    is_valid, rendered_latex, errors = engine.render_latex_template(template_content, normalized_payload, ssot_registry)
 
     if not is_valid:
         sys.stderr.write("❌ HARD ASSERTION FAILED — Structured errors for AI Agent Refine loop:\n")
@@ -398,7 +587,7 @@ def main() -> int:
         print("✅ Payload is 100% grounded and compliant with SSOT constraints.")
         return 0
 
-    output_path = args.output or (WORKSPACE_ROOT / "dist" / "aux" / f"{template_path.stem}_tailored.tex")
+    output_path = args.output or (ws_root / "dist" / "aux" / f"{template_path.stem}_tailored.tex")
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(rendered_latex, encoding="utf-8")
     print(f"✅ Rendered LaTeX written safely to {output_path}")

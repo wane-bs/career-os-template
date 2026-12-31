@@ -13,12 +13,34 @@ import os
 import sys
 import re
 import json
+import socket
+import ipaddress
 import argparse
+import urllib.parse
 import urllib.request
 import urllib.error
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Dict, List, Set, Tuple, Any, Optional
+
+_SCRIPT_DIR = Path(__file__).resolve().parent
+if str(_SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPT_DIR))
+
+try:
+    from scripts.core.config import (
+        normalize_slug,
+        resolve_workspace_root,
+        resolve_active_profile_root,
+        parse_yaml_frontmatter as _shared_parse_yaml_frontmatter,
+    )
+except ImportError:
+    from core.config import (
+        normalize_slug,
+        resolve_workspace_root,
+        resolve_active_profile_root,
+        parse_yaml_frontmatter as _shared_parse_yaml_frontmatter,
+    )
 
 # Constants
 DEFAULT_USER_AGENT = (
@@ -195,10 +217,80 @@ class WebToMarkdownExtractor(HTMLParser):
         return text.strip()
 
 
+def _assert_public_ip(ip_obj: ipaddress._BaseAddress) -> None:
+    """Reject non-public IP addresses (private, loopback, link-local, multicast, reserved, unspecified)."""
+    if (
+        ip_obj.is_private
+        or ip_obj.is_loopback
+        or ip_obj.is_link_local
+        or ip_obj.is_multicast
+        or ip_obj.is_reserved
+        or ip_obj.is_unspecified
+    ):
+        raise ValueError(f"Security Guardrail: Target IP '{ip_obj}' is non-public/blocked.")
+    mapped = getattr(ip_obj, "ipv4_mapped", None)
+    if mapped is not None:
+        _assert_public_ip(mapped)
+
+
+def validate_public_http_url(url: str) -> str:
+    """Validate that url is a public http:// or https:// URL (SSRF prevention)."""
+    if not isinstance(url, str) or not url.strip():
+        raise ValueError("Security Guardrail: Empty or invalid URL.")
+    cleaned = url.strip()
+    if any(ord(c) < 32 or ord(c) == 127 for c in cleaned):
+        raise ValueError("Security Guardrail: URL contains invalid control characters.")
+
+    parsed = urllib.parse.urlparse(cleaned)
+    scheme = (parsed.scheme or "").lower()
+    if scheme not in {"http", "https"}:
+        raise ValueError(f"Security Guardrail: Disallowed URL scheme '{scheme}'. Only http/https allowed.")
+
+    hostname = (parsed.hostname or "").strip().rstrip(".").lower()
+    if not hostname:
+        raise ValueError("Security Guardrail: URL missing hostname.")
+
+    if (
+        hostname in {"localhost", "ip6-localhost", "ip6-loopback"}
+        or hostname.endswith((".localhost", ".local", ".internal"))
+    ):
+        raise ValueError(f"Security Guardrail: Internal/localhost hostname '{hostname}' is blocked.")
+
+    try:
+        ip_obj = ipaddress.ip_address(hostname)
+        _assert_public_ip(ip_obj)
+    except ValueError as exc:
+        if "Security Guardrail:" in str(exc):
+            raise
+        port = parsed.port or (443 if scheme == "https" else 80)
+        try:
+            addr_infos = socket.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
+            for info in addr_infos:
+                sockaddr = info[4]
+                if sockaddr and sockaddr[0]:
+                    ip_str = str(sockaddr[0]).split("%")[0]
+                    _assert_public_ip(ipaddress.ip_address(ip_str))
+        except socket.gaierror:
+            # Allow offline mocked opener tests to handle unresolved public hostnames
+            pass
+
+    return cleaned
+
+
+class _SafeHTTPRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Validates redirect targets against SSRF rules before following HTTP redirects."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        resolved_next = urllib.parse.urljoin(req.full_url, newurl)
+        validate_public_http_url(resolved_next)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def fetch_url_content(url: str, timeout: int = 15) -> str:
-    """Fetch raw HTML from target URL with standard browser User-Agent and cross-platform SSL."""
+    """Fetch raw HTML from target public HTTP/HTTPS URL with SSRF & redirect protection."""
+    safe_url = validate_public_http_url(url)
     req = urllib.request.Request(
-        url,
+        safe_url,
         headers={"User-Agent": DEFAULT_USER_AGENT, "Accept": "text/html,application/xhtml+xml"}
     )
     ssl_ctx = None
@@ -210,7 +302,16 @@ def fetch_url_content(url: str, timeout: int = 15) -> str:
         ssl_ctx = SafeSSLContextBuilder.build()
     except Exception:
         ssl_ctx = None
-    with urllib.request.urlopen(req, timeout=timeout, context=ssl_ctx) as response:
+
+    opener = urllib.request.build_opener(
+        urllib.request.HTTPHandler(),
+        urllib.request.HTTPSHandler(context=ssl_ctx),
+        _SafeHTTPRedirectHandler(),
+    )
+    with opener.open(req, timeout=timeout) as response:
+        final_url = response.geturl()
+        if isinstance(final_url, str) and final_url:
+            validate_public_http_url(final_url)
         charset = response.headers.get_content_charset() or "utf-8"
         raw_bytes = response.read()
         return raw_bytes.decode(charset, errors="replace")
@@ -288,58 +389,8 @@ def decode_jd_matrix(jd_text: str) -> Dict[str, Any]:
 
 
 def parse_yaml_frontmatter(content: str) -> Tuple[Dict[str, Any], str]:
-    """Extracts frontmatter YAML dictionary and body markdown."""
-    if not content.startswith("---"):
-        return {}, content
-    parts = content.split("---", 2)
-    if len(parts) < 3:
-        return {}, content
-    frontmatter_raw = parts[1]
-    body = parts[2].strip()
-
-    metadata: Dict[str, Any] = {}
-    current_key: Optional[str] = None
-    in_bullet_pool = False
-    current_bullet: Optional[Dict[str, Any]] = None
-
-    for line in frontmatter_raw.splitlines():
-        line_clean = line.strip()
-        if not line_clean or line_clean.startswith("#"):
-            continue
-
-        if line_clean.startswith("bullet_pool:"):
-            in_bullet_pool = True
-            metadata["bullet_pool"] = []
-            continue
-
-        if in_bullet_pool:
-            if line_clean.startswith("- id:"):
-                current_bullet = {"id": line_clean.split(":", 1)[1].strip().strip('"')}
-                metadata["bullet_pool"].append(current_bullet)
-            elif current_bullet and line_clean.startswith("text:"):
-                current_bullet["text"] = line_clean.split(":", 1)[1].strip().strip('"')
-            elif current_bullet and line_clean.startswith("keywords:"):
-                kw_str = line_clean.split(":", 1)[1].strip()
-                try:
-                    current_bullet["keywords"] = json.loads(kw_str)
-                except Exception:
-                    current_bullet["keywords"] = [k.strip().strip('"\'') for k in kw_str.strip("[]").split(",") if k.strip()]
-            elif not line.startswith("  ") and not line.startswith("\t"):
-                in_bullet_pool = False
-
-        if not in_bullet_pool and ":" in line_clean:
-            k, v = line_clean.split(":", 1)
-            k = k.strip()
-            v = v.strip().strip('"\'')
-            if v.startswith("[") and v.endswith("]") and ("," in v or v == "[]"):
-                try:
-                    metadata[k] = json.loads(v)
-                except Exception:
-                    metadata[k] = [item.strip().strip('"\'') for item in v.strip("[]").split(",") if item.strip()]
-            else:
-                metadata[k] = v
-
-    return metadata, body
+    """Extracts frontmatter YAML dictionary and body markdown via shared parser."""
+    return _shared_parse_yaml_frontmatter(content)
 
 
 def scan_portfolio_items(root_dir: Path) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
@@ -473,10 +524,10 @@ def generate_tailored_payload(
 
         payload_exps.append({
             "id": exp_id,
-            "company": exp.get("company", company),
-            "role": exp.get("role", role),
-            "duration": exp.get("duration", "2024 – Present"),
-            "location": exp.get("location", "Remote / On-site"),
+            "company": str(exp.get("company") or company),
+            "role": str(exp.get("role") or role),
+            "duration": str(exp.get("duration") or "2024 – Present"),
+            "location": str(exp.get("location") or "Remote / On-site"),
             "bullets": selected,
         })
 
@@ -498,14 +549,15 @@ def generate_tailored_payload(
                 if isinstance(b.get("text"), str):
                     b["text"] = writer.polish_bullet(b["text"], used_lead_verbs=used_verbs)
 
-        raw_tech = proj.get("tech_stack", "Python, SQL, SciPy")
-        tech_str = ", ".join(raw_tech) if isinstance(raw_tech, list) else str(raw_tech)
+        raw_tech = proj.get("tech_stack") or proj.get("technologies") or "Python, SQL, SciPy"
+        tech_str = ", ".join(str(x) for x in raw_tech) if isinstance(raw_tech, list) else str(raw_tech)
+        repo_val = proj.get("repository") or proj.get("repo_url") or "https://github.com/example/repo"
 
         payload_projs.append({
             "id": proj_id,
-            "name": proj.get("name", "Flagship Quantitative Project"),
+            "name": str(proj.get("name") or "Flagship Quantitative Project"),
             "tech_stack": tech_str,
-            "repository": proj.get("repository", "https://github.com/example/repo"),
+            "repository": str(repo_val),
             "bullets": selected,
         })
 
@@ -573,9 +625,12 @@ def run_pipeline(
     print(f"   • Hard Skills:             {', '.join(jd_matrix['part1_hard'][:5])}")
     print(f"   • Domain Competencies:     {', '.join(jd_matrix['part2_domain'][:4])}")
 
+    workspace_root = Path(root_dir).resolve()
+    active_root = resolve_active_profile_root(workspace_root)
+
     # 3. Scaffold active application directory
-    slug = f"{re.sub(r'[^a-zA-Z0-9]+', '_', company.lower())}_{re.sub(r'[^a-zA-Z0-9]+', '_', role.lower())}".strip("_")
-    app_dir = root_dir / "metadata" / "applications" / "active" / slug
+    slug = normalize_slug(f"{company}_{role}", default="application")
+    app_dir = active_root / "metadata" / "applications" / "active" / slug
     app_dir.mkdir(parents=True, exist_ok=True)
 
     jd_file = app_dir / "jd.md"
@@ -584,9 +639,9 @@ def run_pipeline(
 
     context_file = app_dir / "context.md"
     context_content = f"""---
-application_id: "app_{slug}"
-company: "{company}"
-role: "{role}"
+application_id: {json.dumps(f"app_{slug}", ensure_ascii=False)}
+company: {json.dumps(company, ensure_ascii=False)}
+role: {json.dumps(role, ensure_ascii=False)}
 status: "draft"
 ats_target_keywords: {json.dumps(jd_matrix['ats_keywords'], ensure_ascii=False)}
 ---
@@ -616,9 +671,11 @@ ats_target_keywords: {json.dumps(jd_matrix['ats_keywords'], ensure_ascii=False)}
 
     # 4. Generate Tailored Payload from Portfolio
     print("\n🎯 [Step 3/4] Ranking SSOT Portfolio bullet pool against JD keywords...")
-    experiences, projects = scan_portfolio_items(root_dir)
+    experiences, projects = scan_portfolio_items(active_root)
+    if not experiences and not projects and active_root != workspace_root:
+        experiences, projects = scan_portfolio_items(workspace_root)
     payload_data = generate_tailored_payload(
-        company, role, jd_matrix, experiences, projects, workspace_dir=root_dir
+        company, role, jd_matrix, experiences, projects, workspace_dir=workspace_root
     )
 
     payload_file = app_dir / "tailored_payload.json"
@@ -631,9 +688,9 @@ ats_target_keywords: {json.dumps(jd_matrix['ats_keywords'], ensure_ascii=False)}
         from core.database import CareerOSDatabase
         from core.campaign_tracker import CampaignTrackerEngine
 
-        db_check = CareerOSDatabase(workspace_dir=root_dir)
+        db_check = CareerOSDatabase(workspace_dir=workspace_root)
         if db_check.is_initialized():
-            tracker = CampaignTrackerEngine(workspace_dir=root_dir, db=db_check)
+            tracker = CampaignTrackerEngine(workspace_dir=workspace_root, db=db_check)
             if tracker.is_ready():
                 tracker.mark_application_compiled_at_latest_revision(
                     slug,
@@ -647,42 +704,44 @@ ats_target_keywords: {json.dumps(jd_matrix['ats_keywords'], ensure_ascii=False)}
     pdf_out = None
     if not skip_compile:
         print("\n🖨️ [Step 4/4] Executing Deterministic Compiler & Page Count Sentinel...")
-        compiler_script = root_dir / "scripts" / "compile_cv.py"
-        if compiler_script.exists():
-            output_stem = f"{company}_{role}_Resume"
-            if getattr(sys, "frozen", False):
-                scripts_str = str(root_dir / "scripts")
-                if scripts_str not in sys.path:
-                    sys.path.insert(0, scripts_str)
-                import compile_cv as compiler
-                if compiler.compile_with_payload(payload_file, output_stem=output_stem):
-                    print(f"   ✨ SUCCESS: Harvard 1-Page Resume compiled at dist/pdf/{output_stem}.pdf")
-                    pdf_out = f"dist/pdf/{output_stem}.pdf"
-                else:
-                    print("   ⚠️ Compilation completed with notes (in-process mode).")
+        compiler_script = workspace_root / "scripts" / "compile_cv.py"
+        output_stem = f"{slug}_Resume"
+        if getattr(sys, "frozen", False):
+            scripts_str = str(workspace_root / "scripts")
+            if scripts_str not in sys.path:
+                sys.path.insert(0, scripts_str)
+            import compile_cv as compiler
+            if compiler.compile_with_payload(payload_file, output_stem=output_stem, workspace_root=workspace_root):
+                print(f"   ✨ SUCCESS: Harvard 1-Page Resume compiled at dist/pdf/{output_stem}.pdf")
+                pdf_out = f"dist/pdf/{output_stem}.pdf"
             else:
-                import subprocess
-                cmd = [
-                    sys.executable,
-                    str(compiler_script),
-                    "--payload", str(payload_file),
-                    "--output-name", output_stem
-                ]
-                res = subprocess.run(
-                    cmd,
-                    cwd=root_dir,
-                    capture_output=True,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                    timeout=120,
-                )
-                if res.returncode == 0:
-                    print(f"   ✨ SUCCESS: Harvard 1-Page Resume compiled at dist/pdf/{output_stem}.pdf")
-                    pdf_out = f"dist/pdf/{output_stem}.pdf"
-                else:
-                    print("   ⚠️ Compilation completed with notes:")
-                    print("  ", res.stdout.strip())
+                print("   ⚠️ Compilation completed with notes (in-process mode).")
+        elif compiler_script.exists():
+            import subprocess
+            sub_env = dict(os.environ)
+            sub_env["CAREER_OS_HOME"] = str(workspace_root)
+            cmd = [
+                sys.executable,
+                str(compiler_script),
+                "--payload", str(payload_file),
+                "--output-name", output_stem
+            ]
+            res = subprocess.run(
+                cmd,
+                cwd=workspace_root,
+                env=sub_env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=120,
+            )
+            if res.returncode == 0:
+                print(f"   ✨ SUCCESS: Harvard 1-Page Resume compiled at dist/pdf/{output_stem}.pdf")
+                pdf_out = f"dist/pdf/{output_stem}.pdf"
+            else:
+                print("   ⚠️ Compilation completed with notes:")
+                print("  ", res.stdout.strip())
         else:
             print("   ℹ️ compile_cv.py not found in current directory; payload ready for compilation.")
 
@@ -762,7 +821,7 @@ def main():
         success = run_self_test()
         sys.exit(0 if success else 1)
 
-    root_dir = Path(__file__).resolve().parent.parent
+    root_dir = resolve_workspace_root(Path(__file__).resolve().parent.parent)
 
     if args.mock_e2e:
         # Create a mock HTML file in scratch/

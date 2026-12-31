@@ -7,7 +7,7 @@
 [![TeX Live](https://img.shields.io/badge/TeX_Live-2024-green.svg?logo=latex&logoColor=white)](https://www.tug.org/texlive/)
 [![Build & Sentinels](https://img.shields.io/badge/sentinels-passing-brightgreen.svg?logo=github-actions&logoColor=white)](.github/workflows/ci.yml)
 [![Architecture](https://img.shields.io/badge/architecture-v2.1--Multi--Mode-orange.svg)](docs/README.md)
-[![Tests](https://img.shields.io/badge/tests-59%20passed-brightgreen.svg)](tests/)
+[![Tests](https://img.shields.io/badge/tests-175%20passed-brightgreen.svg)](tests/)
 [![Integrity](https://img.shields.io/badge/SSOT-Zero--Hallucination-purple.svg)](metadata/core/GROUND_TRUTH.template.md)
 [![Page Strictness](https://img.shields.io/badge/Harvard_Layout-Strictly_1--Page-red.svg)](cv/Harvard_Master_Resume.template.tex)
 [![License](https://img.shields.io/badge/license-MIT-informational.svg)](LICENSE)
@@ -84,11 +84,11 @@ flowchart TD
         TOKEN_MGR -.-> S0
     end
 
-    subgraph Tier4["Tầng 4: Deterministic Sentinels & Test Suite (59 Tests)"]
+    subgraph Tier4["Tầng 4: Deterministic Sentinels & Test Suite (175 Tests)"]
         SSOT_AUDIT["validate_ssot.py<br/><i>363+ Assertions & Nums(y) &sube; Nums(SSOT)</i>"]
         RULE_AUDIT["validate_cv_rules.py<br/><i>YAML Schemas & Repo URL Verification</i>"]
         ATS_AUDIT["Poppler pdftotext<br/><i>ATS Lexical Overlap Matcher</i>"]
-        TEST_SUITE["59 Unit Tests (tests/)<br/><i>Dynamics, Core, Integration, UI Smoke, AppTest, Zero-Leakage</i>"]
+        TEST_SUITE["175 Unit Tests (tests/)<br/><i>Dynamics, Core, Integration, UI Smoke, AppTest, Zero-Leakage</i>"]
     end
 
     subgraph Tier5["Tầng 5: Presentation, UI Tabs & Multi-Platform Packaging"]
@@ -380,7 +380,7 @@ career-os/
 │       ├── cv_tailor_workflow.md              # Quy trình tùy biến CV qua payload & Stage Tokens
 │       └── information_update_react_workflow.md # Chu trình ReAct DSPy 4 bước
 ├── .github/workflows/
-│   ├── ci.yml                         # GitHub Actions CI kiểm thử tự động (59 tests)
+│   ├── ci.yml                         # GitHub Actions CI kiểm thử tự động (175 tests)
 │   └── release.yml                    # Cross-Platform Release Pipeline (Win/Linux/macOS)
 ├── cv/                                # Tầng Xuất Bản LaTeX
 │   ├── AGENTS.md                      # Rào chắn cấm AI sửa trực tiếp .tex
@@ -451,34 +451,46 @@ career-os/
 │   ├── tailor_pipeline.py             # LaTeXSafeAdapter & Guardrail Evaluator
 │   ├── validate_cv_rules.py           # Resume Rules & ATS Keyword Matcher
 │   └── validate_ssot.py               # SSOT & Numerical Veracity Auditor
-└── tests/                             # Bộ Kiểm Thử An Toàn & Không Rò Rỉ (59 Tests)
+└── tests/                             # Bộ Kiểm Thử An Toàn & Không Rò Rỉ (175 Tests / 16 Modules)
     ├── __init__.py
+    ├── test_backup_manager.py         # Snapshot backup, restore pruning & Zip-Slip tests (10 tests)
     ├── test_bootstrap_dynamics.py     # Thay thế tham số động & escaping tests (3 tests)
-    ├── test_core_architecture.py      # Core JWT, SecretVault, ADK & FastMCP tests (24 tests)
+    ├── test_campaign_tracker_xom.py   # Longitudinal Campaign Tracker & Xóm analytics tests (9 tests)
+    ├── test_core_architecture.py      # Core JWT, SecretVault, ADK & FastMCP tests (26 tests)
+    ├── test_cv_ocr_parser.py          # CV OCR & structured parser tests (11 tests)
+    ├── test_database_engine.py        # SQLite engine, FTS5, audit chain & profiles tests (11 tests)
+    ├── test_human_writing_and_coordination.py # HumanWritingSentinel & workflow coordination tests (6 tests)
     ├── test_integration_pipeline.py   # Complete cryptographic pipeline chain tests (8 tests)
+    ├── test_pdk_skill_manager.py      # PDK skill validation & scaffolding tests (9 tests)
+    ├── test_red_team_rt01_to_rt16.py  # Red Team RT-01..RT-16 security regression tests (19 tests)
     ├── test_security_leakage.py       # Zero-leakage, PII, path, secret guardrail tests (5 tests)
+    ├── test_ssot_autofill.py          # SSOT normalizer & autofill tests (11 tests)
+    ├── test_system_optimization.py    # Lazy imports, CRLF resilience & updater safety tests (6 tests)
     ├── test_ui_apptest.py             # Streamlit AppTest simulation & resilience tests (7 tests)
-    └── test_ui_smoke.py               # UI import, mock lifecycle & widget key isolation (12 tests)
+    ├── test_ui_smoke.py               # UI import, mock lifecycle & widget key isolation (12 tests)
+    └── test_updater.py                # Cross-platform auto-updater verification tests (22 tests)
 ```
 
 ---
 
-## 🧪 Comprehensive Test Suite (59 Tests)
+## 🧪 Comprehensive Test Suite (175 Tests)
 
-CareerOS v2.1 tích hợp bộ kiểm thử tự động toàn diện gồm **59 tests** phân bổ trên 6 modules trong thư mục `tests/`:
+CareerOS tích hợp bộ kiểm thử tự động toàn diện gồm **175 tests** phân bổ trên **16 modules** trong thư mục `tests/`:
 
 | Module Kiểm Thử | Số Lượng | Trọng Tâm Xác Minh |
 | :--- | :---: | :--- |
 | **`tests/test_bootstrap_dynamics.py`** | 3 tests | Thay thế token động trong template, LaTeX URL escaping (`#`, `%`), trích xuất số liệu sạch (bỏ qua năm lịch và số thứ tự danh sách). |
-| **`tests/test_core_architecture.py`** | 24 tests | RFC 7519 Stage JWT lifecycle (S0-S4), token tampering rejection, CompliantSecretVault OS Keyring & RAM fallback, Right to Erasure (`wipe_all_secrets`), reversible PII masking (`mask_pii_payload` / `restore_pii_payload`), Google ADK 3-mode orchestration, và FastMCP stdio server tools với anti-path traversal. |
+| **`tests/test_core_architecture.py`** | 26 tests | RFC 7519 Stage JWT lifecycle (S0-S4), token tampering rejection, CompliantSecretVault OS Keyring & RAM fallback, Right to Erasure (`wipe_all_secrets`), reversible PII masking (`mask_pii_payload` / `restore_pii_payload`), Google ADK orchestration, và FastMCP stdio server tools với anti-path traversal. |
 | **`tests/test_integration_pipeline.py`** | 8 tests | Chu trình pipeline mật mã hoàn chỉnh S0 $\to$ S1 $\to$ S2 $\to$ S3 $\to$ S4 liên kết qua `prev_jti`, Zero-API Prompt Bridge flow, SafeProcessAdapter frozen mode, và SafeStorageAdapter. |
 | **`tests/test_security_leakage.py`** | 5 tests | Rào chắn Zero-Leakage: kiểm tra 0 đường dẫn máy cục bộ (`/home/...`, `/media/...`, `C:\...`), 0 PII cá nhân, 0 khóa bí mật trong mã nguồn/tài liệu, tính toàn vẹn của `template.config.json` và cấu trúc OOP. |
-| **`tests/test_ui_apptest.py`** | 7 tests | Streamlit AppTest mô phỏng mounting, chuyển đổi 3 AI modes, tương tác 3 tabs, khả năng phục hồi khi thiếu API key hoặc LaTeX toolchain, và nút Right to Erasure. |
+| **`tests/test_ui_apptest.py`** | 7 tests | Streamlit AppTest mô phỏng mounting, chuyển đổi AI modes, tương tác 3 tabs, khả năng phục hồi khi thiếu API key hoặc LaTeX toolchain, và nút Right to Erasure. |
 | **`tests/test_ui_smoke.py`** | 12 tests | Kiểm thử khói UI, export module `scripts/ui/`, an toàn chống path-traversal (`safe_read_text`, `safe_write_text`), kiểm tra ngoại lệ khi thiếu Streamlit, và rào chắn cô lập prefix widget key (`ssot_`, `cv_`, `iv_`). |
+| **`tests/test_red_team_rt01_to_rt16.py`** | 19 tests | Bộ kiểm thử hồi quy bảo mật cho 16 phát hiện Red Team (RT-01..RT-16): payload/stdout isolation, SSRF, LaTeX/URL escaping, YAML parsing, PDK regex, snapshot pruning, cross-drive updater. |
+| **9 Modules Chuyên Sâu Khác** | 95 tests | `test_backup_manager` (10), `test_campaign_tracker_xom` (9), `test_cv_ocr_parser` (11), `test_database_engine` (11), `test_human_writing_and_coordination` (6), `test_pdk_skill_manager` (9), `test_ssot_autofill` (11), `test_system_optimization` (6), `test_updater` (22). |
 
 ### Chạy Kiểm Thử Toàn Diện:
 ```bash
-# Chạy toàn bộ 59 tests
+# Chạy toàn bộ 175 tests
 python3 -m unittest discover tests/ -v
 
 # Chạy riêng kiểm định bảo mật Zero-Leakage

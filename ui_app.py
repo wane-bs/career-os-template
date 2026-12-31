@@ -38,7 +38,7 @@ except ImportError:
     except ImportError:
         CompliantSecretVault = None  # type: ignore
         generate_desktop_mcp_config = None  # type: ignore
-        APP_VERSION = "2.2.2"
+        APP_VERSION = "2.2.3"
         AutoUpdaterService = None  # type: ignore
         UpdateVerificationError = Exception  # type: ignore
         UpdateInfo = None  # type: ignore

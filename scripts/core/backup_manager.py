@@ -9,10 +9,12 @@ anti-symlink-traversal, and boundary guardrails.
 
 import os
 import shutil
+import stat
+import tempfile
 import zipfile
 from datetime import datetime
-from pathlib import Path
-from typing import Dict, List, Any, Optional, Tuple
+from pathlib import Path, PurePosixPath
+from typing import Dict, List, Any, Optional, Set, Tuple
 
 
 class WorkspaceBackupManager:
@@ -185,54 +187,122 @@ class WorkspaceBackupManager:
         meta_resolved = (self.workspace_dir / "metadata").resolve()
 
         try:
+            self.backup_dir.mkdir(parents=True, exist_ok=True)
             with zipfile.ZipFile(snap_path, "r") as zf:
                 # 1. Validation pass: check all members before modifying any file
-                members_to_extract = []
+                members_to_extract: List[Tuple[zipfile.ZipInfo, Path]] = []
                 for member in zf.infolist():
                     member_path = member.filename
                     # Normalize backslashes for cross-platform Zip Slip defense
                     norm_path = member_path.replace("\\", "/")
-                    norm_obj = Path(norm_path)
+                    norm_obj = PurePosixPath(norm_path)
 
-                    # Reject leading slashes, explicit parent references, drive letters
+                    # Reject leading slashes, explicit parent references, drive letters, NULs, or symlink entries
                     if (
-                        norm_obj.is_absolute()
+                        "\x00" in member_path
+                        or norm_obj.is_absolute()
                         or norm_path.startswith(("/", "\\"))
                         or ".." in norm_obj.parts
                         or ":" in member_path
                     ):
                         raise ValueError(f"Zip slip security violation: malicious path '{member_path}'")
 
-                    target_path = (self.workspace_dir / norm_path).resolve()
-
-                    # Assert target path is within workspace directory
-                    try:
-                        target_path.relative_to(ws_resolved)
-                    except ValueError:
+                    if stat.S_ISLNK((member.external_attr or 0) >> 16):
                         raise ValueError(
-                            f"Zip slip security violation: entry '{member_path}' escapes workspace boundary"
+                            f"Zip slip security violation: symlink entry forbidden '{member_path}'"
                         )
 
-                    # Assert target path is strictly confined to metadata/ directory
-                    try:
-                        target_path.relative_to(meta_resolved)
-                    except ValueError:
+                    clean_parts = [p for p in norm_obj.parts if p not in ("", ".")]
+                    if not clean_parts or clean_parts[0] != "metadata":
+                        # Verify lexical/resolved boundary to report consistent Zip slip error
+                        target_path = (self.workspace_dir / norm_path).resolve()
+                        try:
+                            target_path.relative_to(ws_resolved)
+                        except ValueError:
+                            raise ValueError(
+                                f"Zip slip security violation: entry '{member_path}' escapes workspace boundary"
+                            )
                         raise ValueError(
                             f"Zip slip security violation: entry '{member_path}' escapes metadata boundary"
                         )
 
-                    members_to_extract.append((member, target_path))
+                    rel_in_meta = Path(*clean_parts[1:]) if len(clean_parts) > 1 else Path(".")
+                    members_to_extract.append((member, rel_in_meta))
 
-                # 2. Extraction pass
-                for member, target_path in members_to_extract:
-                    if member.is_dir() or member.filename.endswith("/"):
-                        target_path.mkdir(parents=True, exist_ok=True)
-                    else:
-                        target_path.parent.mkdir(parents=True, exist_ok=True)
-                        if target_path.is_symlink():
-                            target_path.unlink()
-                        with zf.open(member) as src, open(target_path, "wb") as dst:
-                            shutil.copyfileobj(src, dst)
+                # 2. Safe staging extraction inside self.backup_dir
+                restored_files: Set[Path] = set()
+                restored_dirs: Set[Path] = {meta_resolved}
+                staged_files: List[Tuple[Path, Path]] = []
+
+                with tempfile.TemporaryDirectory(
+                    prefix=".restore_stage_", dir=str(self.backup_dir)
+                ) as stage_dir_str:
+                    stage_root = Path(stage_dir_str).resolve()
+                    for member, rel_in_meta in members_to_extract:
+                        if rel_in_meta == Path("."):
+                            continue
+                        staged_target = stage_root / rel_in_meta
+                        dest_target = meta_resolved / rel_in_meta
+
+                        if member.is_dir() or member.filename.endswith("/"):
+                            staged_target.mkdir(parents=True, exist_ok=True)
+                            cur = dest_target
+                            while cur != meta_resolved:
+                                restored_dirs.add(cur)
+                                cur = cur.parent
+                        else:
+                            staged_target.parent.mkdir(parents=True, exist_ok=True)
+                            with zf.open(member) as src, open(staged_target, "wb") as dst:
+                                shutil.copyfileobj(src, dst)
+                            restored_files.add(dest_target.parent / dest_target.name)
+                            cur = dest_target.parent
+                            while cur != meta_resolved:
+                                restored_dirs.add(cur)
+                                cur = cur.parent
+                            staged_files.append((staged_target, dest_target))
+
+                    # 3. Materialize directories & copy staged files into metadata/
+                    meta_resolved.mkdir(parents=True, exist_ok=True)
+                    for dir_path in sorted(restored_dirs, key=lambda p: len(p.parts)):
+                        if dir_path == meta_resolved:
+                            continue
+                        if dir_path.is_symlink():
+                            dir_path.unlink()
+                        elif dir_path.is_file():
+                            dir_path.unlink()
+                        dir_path.mkdir(parents=True, exist_ok=True)
+
+                    for staged_file, dest_file in staged_files:
+                        # Ensure parent chain has no file-vs-dir or symlink collisions
+                        ancestors = []
+                        cur = dest_file.parent
+                        while cur != meta_resolved:
+                            ancestors.append(cur)
+                            cur = cur.parent
+                        for anc in reversed(ancestors):
+                            if anc.is_symlink() or anc.is_file():
+                                anc.unlink()
+                            anc.mkdir(parents=True, exist_ok=True)
+
+                        if dest_file.is_symlink():
+                            dest_file.unlink()
+                        elif dest_file.is_dir():
+                            shutil.rmtree(dest_file)
+                        shutil.copy2(staged_file, dest_file)
+
+                # 4. Prune post-snapshot files, symlinks, and unexpected directories bottom-up
+                for root, dirs, files in os.walk(meta_resolved, topdown=False, followlinks=False):
+                    root_path = Path(root)
+                    for f_name in files:
+                        f_path = root_path / f_name
+                        if f_path.is_symlink() or (f_path.parent.resolve() / f_path.name) not in restored_files:
+                            f_path.unlink(missing_ok=True)
+                    for d_name in dirs:
+                        d_path = root_path / d_name
+                        if d_path.is_symlink():
+                            d_path.unlink(missing_ok=True)
+                        elif d_path.resolve() not in restored_dirs:
+                            shutil.rmtree(d_path, ignore_errors=True)
 
             return True
         except ValueError:

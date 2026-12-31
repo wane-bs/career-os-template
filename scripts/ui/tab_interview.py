@@ -22,9 +22,32 @@ try:
 except ImportError:
     st = None
 
+_FALLBACK_ROOT: Path = Path(__file__).resolve().parent.parent.parent
+
+try:
+    from scripts.core.config import (
+        resolve_workspace_root,
+        resolve_active_profile_root,
+        parse_yaml_frontmatter as _core_parse_yaml_frontmatter,
+    )
+except ImportError:
+    try:
+        from core.config import (
+            resolve_workspace_root,
+            resolve_active_profile_root,
+            parse_yaml_frontmatter as _core_parse_yaml_frontmatter,
+        )
+    except ImportError:
+        resolve_workspace_root = None  # type: ignore
+        resolve_active_profile_root = None  # type: ignore
+        _core_parse_yaml_frontmatter = None  # type: ignore
+
 try:
     from scripts.ui.shared import (
         PROJECT_ROOT,
+        UIConfigManager,
+        SafeStorageAdapter,
+        resolve_active_profile_root as _shared_resolve_active_profile_root,
         get_environment_telemetry,
         list_active_applications,
         safe_read_text,
@@ -33,11 +56,21 @@ try:
 except ImportError:
     from ui.shared import (
         PROJECT_ROOT,
+        UIConfigManager,
+        SafeStorageAdapter,
+        resolve_active_profile_root as _shared_resolve_active_profile_root,
         get_environment_telemetry,
         list_active_applications,
         safe_read_text,
         safe_write_text,
     )
+
+if resolve_workspace_root is None:
+    def resolve_workspace_root(fallback_root: Optional[Path] = None) -> Path:  # type: ignore
+        return (fallback_root or PROJECT_ROOT).resolve()
+
+if resolve_active_profile_root is None:
+    resolve_active_profile_root = _shared_resolve_active_profile_root  # type: ignore
 
 
 @dataclass
@@ -59,6 +92,11 @@ class ParsedApplicationContext:
 
 class ApplicationContextParser:
     """Parses application metadata, JD matrix, and tailored payload safely."""
+
+    def __init__(self, project_root: Optional[Path] = None):
+        self.project_root = (project_root or resolve_workspace_root(_FALLBACK_ROOT)).resolve()
+        self.active_root = resolve_active_profile_root(self.project_root)
+        self.storage = SafeStorageAdapter(self.project_root)
 
     @staticmethod
     def _strip_yaml_inline_comment(raw_val: str) -> str:
@@ -84,7 +122,11 @@ class ApplicationContextParser:
 
     @classmethod
     def parse_yaml_frontmatter(cls, content: str) -> Tuple[Dict[str, Any], str]:
-        """Extracts YAML frontmatter metadata and body text without external dependencies."""
+        """Extracts YAML frontmatter metadata and body text via shared parser."""
+        if _core_parse_yaml_frontmatter is not None:
+            meta, body = _core_parse_yaml_frontmatter(content)
+            return meta, body.strip() if body else ""
+
         if not content.startswith("---"):
             return {}, content
         parts = content.split("---", 2)
@@ -118,6 +160,39 @@ class ApplicationContextParser:
                     metadata[k] = v
         return metadata, body
 
+    @staticmethod
+    def _normalize_tech_stack(raw_tech: Any) -> str:
+        """Normalizes tech_stack scalar or list into a comma-separated string."""
+        if isinstance(raw_tech, list):
+            return ", ".join(str(x).strip() for x in raw_tech if x is not None and str(x).strip())
+        if raw_tech is None:
+            return ""
+        return str(raw_tech).strip()
+
+    @staticmethod
+    def _normalize_bullet_entry(bullet: Any) -> Optional[Dict[str, Any]]:
+        """Normalizes dict or string bullet items into a consistent dict structure."""
+        if isinstance(bullet, dict):
+            text = str(bullet.get("text", "") or "").strip()
+            if not text:
+                return None
+            out = dict(bullet)
+            out["text"] = text
+            kw = bullet.get("keywords")
+            if isinstance(kw, list):
+                out["keywords"] = [str(k) for k in kw if k is not None]
+            elif kw is None:
+                out["keywords"] = []
+            else:
+                out["keywords"] = [str(kw)]
+            return out
+        if isinstance(bullet, str):
+            text = bullet.strip()
+            if not text:
+                return None
+            return {"text": text, "keywords": []}
+        return None
+
     @classmethod
     def extract_metrics_from_text(cls, text: str) -> List[str]:
         """Extracts quantifiable metrics, percentages, multipliers, and durations."""
@@ -149,12 +224,19 @@ class ApplicationContextParser:
 
         if context_file.exists():
             try:
-                raw_text = safe_read_text(context_file)
+                raw_text = self.storage.read_text(context_file)
                 meta, body = self.parse_yaml_frontmatter(raw_text)
-                result.company = meta.get("company", result.company)
-                result.role = meta.get("role", result.role)
-                result.status = meta.get("status", result.status)
-                result.ats_keywords = meta.get("ats_target_keywords", [])
+                if meta.get("company") is not None:
+                    result.company = str(meta["company"])
+                if meta.get("role") is not None:
+                    result.role = str(meta["role"])
+                if meta.get("status") is not None:
+                    result.status = str(meta["status"])
+                raw_kw = meta.get("ats_target_keywords", [])
+                if isinstance(raw_kw, list):
+                    result.ats_keywords = [str(k) for k in raw_kw if k is not None]
+                elif raw_kw:
+                    result.ats_keywords = [str(raw_kw)]
 
                 for line in body.splitlines():
                     if "Part 4" in line and ":" in line:
@@ -171,23 +253,124 @@ class ApplicationContextParser:
             return result
 
         try:
-            payload_str = safe_read_text(payload_file)
+            payload_str = self.storage.read_text(payload_file)
             payload_data = json.loads(payload_str)
             result.has_payload = True
-            result.company = payload_data.get("company") or result.company
-            result.role = payload_data.get("target_role") or result.role
-            result.professional_summary = payload_data.get("professional_summary") or payload_data.get("summary", "")
-            result.experiences = payload_data.get("experiences", [])
-            result.projects = payload_data.get("projects", [])
+            if payload_data.get("company"):
+                result.company = str(payload_data["company"])
+            if payload_data.get("target_role"):
+                result.role = str(payload_data["target_role"])
+            raw_summary = payload_data.get("professional_summary")
+            if raw_summary is None:
+                raw_summary = payload_data.get("summary", "")
+            result.professional_summary = str(raw_summary or "")
+
+            experiences: List[Dict[str, Any]] = []
+            exp_by_id: Dict[str, Dict[str, Any]] = {}
+            for exp in payload_data.get("experiences", []) or []:
+                if not isinstance(exp, dict):
+                    continue
+                norm_exp = dict(exp)
+                norm_bullets = []
+                for b in exp.get("bullets", []) or []:
+                    nb = self._normalize_bullet_entry(b)
+                    if nb is not None:
+                        norm_bullets.append(nb)
+                norm_exp["bullets"] = norm_bullets
+                experiences.append(norm_exp)
+                if norm_exp.get("id"):
+                    exp_by_id[str(norm_exp["id"])] = norm_exp
+
+            projects: List[Dict[str, Any]] = []
+            proj_by_id: Dict[str, Dict[str, Any]] = {}
+            for proj in payload_data.get("projects", []) or []:
+                if not isinstance(proj, dict):
+                    continue
+                norm_proj = dict(proj)
+                norm_proj["tech_stack"] = self._normalize_tech_stack(proj.get("tech_stack"))
+                norm_bullets = []
+                for b in proj.get("bullets", []) or []:
+                    nb = self._normalize_bullet_entry(b)
+                    if nb is not None:
+                        norm_bullets.append(nb)
+                norm_proj["bullets"] = norm_bullets
+                projects.append(norm_proj)
+                if norm_proj.get("id"):
+                    proj_by_id[str(norm_proj["id"])] = norm_proj
+
+            # Parse tailored_bullets (supports dict and str bullets; groups proj* under projects)
+            for tb in payload_data.get("tailored_bullets", []) or []:
+                nb = self._normalize_bullet_entry(tb)
+                if nb is None:
+                    continue
+                src_id = (
+                    str(tb.get("source_entity_id") or "").strip()
+                    if isinstance(tb, dict)
+                    else ""
+                ) or "exp_tailored"
+
+                if src_id.lower().startswith("proj"):
+                    target_proj = proj_by_id.get(src_id)
+                    if target_proj is None:
+                        proj_name = (
+                            str(tb.get("name") or "").strip()
+                            if isinstance(tb, dict)
+                            else ""
+                        ) or src_id
+                        tech_str = (
+                            self._normalize_tech_stack(tb.get("tech_stack"))
+                            if isinstance(tb, dict)
+                            else ""
+                        )
+                        target_proj = {
+                            "id": src_id,
+                            "name": proj_name,
+                            "tech_stack": tech_str,
+                            "bullets": [],
+                        }
+                        projects.append(target_proj)
+                        proj_by_id[src_id] = target_proj
+                    elif isinstance(tb, dict) and tb.get("tech_stack") and not target_proj.get("tech_stack"):
+                        target_proj["tech_stack"] = self._normalize_tech_stack(tb.get("tech_stack"))
+
+                    if not any(b.get("text") == nb["text"] for b in target_proj["bullets"]):
+                        target_proj["bullets"].append(nb)
+                else:
+                    target_exp = exp_by_id.get(src_id)
+                    if target_exp is None:
+                        exp_comp = (
+                            str(tb.get("company") or "").strip()
+                            if isinstance(tb, dict)
+                            else ""
+                        ) or result.company
+                        exp_role = (
+                            str(tb.get("role") or "").strip()
+                            if isinstance(tb, dict)
+                            else ""
+                        ) or result.role
+                        target_exp = {
+                            "id": src_id,
+                            "company": exp_comp,
+                            "role": exp_role,
+                            "bullets": [],
+                        }
+                        experiences.append(target_exp)
+                        exp_by_id[src_id] = target_exp
+
+                    if not any(b.get("text") == nb["text"] for b in target_exp["bullets"]):
+                        target_exp["bullets"].append(nb)
+
+            result.experiences = experiences
+            result.projects = projects
 
             extracted_metrics: List[str] = []
             for exp in result.experiences:
                 for b in exp.get("bullets", []):
-                    b_text = b.get("text", "")
+                    b_text = b.get("text", "") if isinstance(b, dict) else str(b)
                     extracted_metrics.extend(self.extract_metrics_from_text(b_text))
             for proj in result.projects:
                 for b in proj.get("bullets", []):
-                    b_text = b.get("text", "")
+                    b_text = b.get("text", "") if isinstance(b, dict) else str(b)
                     extracted_metrics.extend(self.extract_metrics_from_text(b_text))
 
             seen = set()
@@ -218,8 +401,8 @@ class QuestionGenerator:
             exp_company = exp.get("company", ctx.company)
             exp_role = exp.get("role", ctx.role)
             for b_idx, bullet in enumerate(exp.get("bullets", []), start=1):
-                b_text = bullet.get("text", "")
-                b_keywords = bullet.get("keywords", [])
+                b_text = bullet.get("text", "") if isinstance(bullet, dict) else str(bullet)
+                b_keywords = bullet.get("keywords", []) if isinstance(bullet, dict) else []
                 metrics = ApplicationContextParser.extract_metrics_from_text(b_text)
                 metric_highlight = metrics[0] if metrics else "chỉ số then chốt"
 
@@ -248,9 +431,11 @@ class QuestionGenerator:
         # 2. Generate questions grounded in candidate projects
         for proj_idx, proj in enumerate(ctx.projects, start=1):
             proj_name = proj.get("name", f"Dự án {proj_idx}")
-            tech_stack = proj.get("tech_stack", "Python, SQL")
+            raw_tech = proj.get("tech_stack", "Python, SQL")
+            tech_stack = ", ".join(str(x) for x in raw_tech) if isinstance(raw_tech, list) else str(raw_tech or "Python, SQL")
             proj_bullets = proj.get("bullets", [])
-            sample_bullet = proj_bullets[0].get("text", "") if proj_bullets else ""
+            first_b = proj_bullets[0] if proj_bullets else ""
+            sample_bullet = first_b.get("text", "") if isinstance(first_b, dict) else str(first_b)
 
             q_title = f"STAR: Quyết định Đánh đổi Kiến trúc ({proj_name})"
             q_text = (
@@ -307,10 +492,10 @@ class QuestionGenerator:
         questions: List[Dict[str, Any]] = []
 
         all_text = " ".join(
-            ctx.ats_keywords
-            + [b.get("text", "") for exp in ctx.experiences for b in exp.get("bullets", [])]
-            + [b.get("text", "") for proj in ctx.projects for b in proj.get("bullets", [])]
-            + [proj.get("tech_stack", "") for proj in ctx.projects]
+            [str(k) for k in ctx.ats_keywords]
+            + [b.get("text", "") if isinstance(b, dict) else str(b) for exp in ctx.experiences for b in exp.get("bullets", [])]
+            + [b.get("text", "") if isinstance(b, dict) else str(b) for proj in ctx.projects for b in proj.get("bullets", [])]
+            + [", ".join(str(x) for x in proj.get("tech_stack", [])) if isinstance(proj.get("tech_stack"), list) else str(proj.get("tech_stack", "")) for proj in ctx.projects]
         ).lower()
 
         # 1. Python Drills
@@ -579,43 +764,62 @@ class QuestionGenerator:
         return questions
 
 
+class _HybridNotesMethod:
+    """Allows InterviewNotesManager methods to work on both instances and the class."""
+
+    def __init__(self, func: Any):
+        self.func = func
+
+    def __get__(self, instance: Any, owner: Any = None) -> Any:
+        target = instance if instance is not None else owner()
+        return self.func.__get__(target, type(target))
+
+
 class InterviewNotesManager:
     """Handles persistent storage of interview notes and answers."""
+
+    def __init__(self, project_root: Optional[Path] = None):
+        self.project_root = (project_root or resolve_workspace_root(_FALLBACK_ROOT)).resolve()
+        self.active_root = resolve_active_profile_root(self.project_root)
+        self.storage = SafeStorageAdapter(self.project_root)
 
     @staticmethod
     def get_notes_path(app_dir: Path) -> Path:
         """Returns standard path to interview_notes.md within target application folder."""
         return app_dir / "interview_notes.md"
 
-    @classmethod
-    def load_notes(cls, app_dir: Path) -> str:
+    def _load_notes_impl(self, app_dir: Path) -> str:
         """Loads existing notes text or returns empty string if not yet created."""
-        notes_path = cls.get_notes_path(app_dir)
+        notes_path = self.get_notes_path(app_dir)
         if not notes_path.exists():
             return ""
         try:
-            return safe_read_text(notes_path)
+            return self.storage.read_text(notes_path)
         except Exception:
             return ""
 
-    @classmethod
-    def save_notes(cls, app_dir: Path, content: str) -> bool:
-        """Saves notes text safely to interview_notes.md using safe_write_text."""
-        notes_path = cls.get_notes_path(app_dir)
+    def _save_notes_impl(self, app_dir: Path, content: str) -> bool:
+        """Saves notes text safely to interview_notes.md using SafeStorageAdapter."""
+        notes_path = self.get_notes_path(app_dir)
         try:
-            return safe_write_text(notes_path, content)
+            return self.storage.write_text(notes_path, content)
         except Exception:
             return False
+
+    load_notes = _HybridNotesMethod(_load_notes_impl)
+    save_notes = _HybridNotesMethod(_save_notes_impl)
 
 
 class InterviewTabController:
     """Coordinates UI layout and interaction workflows for the Interview Prep tab."""
 
     def __init__(self, project_root: Optional[Path] = None):
-        self.project_root = project_root or PROJECT_ROOT
-        self.parser = ApplicationContextParser()
+        self.project_root = (project_root or resolve_workspace_root(_FALLBACK_ROOT)).resolve()
+        self.active_root = resolve_active_profile_root(self.project_root)
+        self.ui_config = UIConfigManager(self.project_root)
+        self.parser = ApplicationContextParser(project_root=self.project_root)
         self.generator = QuestionGenerator()
-        self.notes_mgr = InterviewNotesManager()
+        self.notes_mgr = InterviewNotesManager(project_root=self.project_root)
 
     def _resolve_api_key(self, key_name: str) -> Optional[str]:
         """Resolves an API key from OS Secret Vault, environment, or .env without exposing secrets."""
@@ -661,7 +865,7 @@ class InterviewTabController:
             "và phân tích ma trận JD của từng vị trí ứng tuyển."
         )
 
-        apps = list_active_applications()
+        apps = self.ui_config.list_active_applications()
         if not apps:
             st.warning(
                 "⚠️ Chưa tìm thấy hồ sơ ứng tuyển nào trong thư mục active applications. "
@@ -711,7 +915,7 @@ class InterviewTabController:
         st.divider()
 
         # Telemetry & AI Expansion Section
-        telemetry = get_environment_telemetry()
+        telemetry = get_environment_telemetry(self.project_root)
         api_status = telemetry.get("api_keys_status", {})
         has_gemini = api_status.get("GEMINI_API_KEY", False)
         has_openai = api_status.get("OPENAI_API_KEY", False)

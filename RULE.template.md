@@ -115,14 +115,24 @@ career-os/
 │   ├── tailor_pipeline.py             # Deterministic tailoring & LaTeX block replacement
 │   ├── validate_cv_rules.py           # Structural CV rules & ATS keyword coverage validator
 │   └── validate_ssot.py               # Continuous SSOT integrity & numerical veracity auditor
-└── tests/                             # Comprehensive Test Suite (59 Tests & Guardrails)
+└── tests/                             # Comprehensive Test Suite (175 Tests across 16 Modules)
     ├── __init__.py
+    ├── test_backup_manager.py         # Snapshot backup, restore pruning & Zip-Slip tests (10 tests)
     ├── test_bootstrap_dynamics.py     # Dynamic parameter replacement & escaping tests (3 tests)
-    ├── test_core_architecture.py      # Core JWT, SecretVault, ADK & MCP tests (24 tests)
+    ├── test_campaign_tracker_xom.py   # Campaign tracker & longitudinal analytics tests (9 tests)
+    ├── test_core_architecture.py      # Core JWT, SecretVault, ADK & MCP tests (26 tests)
+    ├── test_cv_ocr_parser.py          # CV OCR & parser tests (11 tests)
+    ├── test_database_engine.py        # SQLite engine, FTS5 & multi-profile tests (11 tests)
+    ├── test_human_writing_and_coordination.py # HumanWritingSentinel & workflow coordination tests (6 tests)
     ├── test_integration_pipeline.py   # Complete cryptographic pipeline chain tests (8 tests)
+    ├── test_pdk_skill_manager.py      # PDK skill validator & scaffolding tests (9 tests)
+    ├── test_red_team_rt01_to_rt16.py  # Red Team RT-01..RT-16 security regression tests (19 tests)
     ├── test_security_leakage.py       # Zero-leakage, PII, path, secret guardrail tests (5 tests)
+    ├── test_ssot_autofill.py          # SSOT normalizer & autofill tests (11 tests)
+    ├── test_system_optimization.py    # Lazy imports, CRLF resilience & updater tests (6 tests)
     ├── test_ui_apptest.py             # Streamlit AppTest simulation & resilience tests (7 tests)
-    └── test_ui_smoke.py               # UI import, mock lifecycle & widget key isolation (12 tests)
+    ├── test_ui_smoke.py               # UI import, mock lifecycle & widget key isolation (12 tests)
+    └── test_updater.py                # Cross-platform auto-updater verification tests (22 tests)
 ```
 
 ---
@@ -153,7 +163,7 @@ python3 scripts/validate_cv_rules.py
 python3 scripts/compile_cv.py Harvard_Master_Resume.template.tex
 # (Or post-bootstrap: python3 scripts/compile_cv.py Harvard_Master_Resume.tex)
 
-# 4. Run full unit test suite (59 tests) & Zero-Leakage audit
+# 4. Run full unit test suite (175 tests) & Zero-Leakage audit
 python3 -m unittest discover tests/ -v
 python3 -m unittest tests/test_security_leakage.py -v
 

@@ -52,7 +52,7 @@ jobs:
           # no fix version is published on PyPI yet (latest is 13.0.0). Remove once pillow>=13.1.0 is available.
           pip-audit -r requirements.txt --strict --ignore-vuln CVE-2026-137940
 
-      - name: Run Test Suite (139 Tests & Security Guardrails)
+      - name: Run Test Suite (175 Tests & Security Guardrails)
         run: |
           python3 -m unittest discover -s tests -p "test_*.py" -v
 

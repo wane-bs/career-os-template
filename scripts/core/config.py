@@ -7,6 +7,7 @@ guardrail rules, leakage patterns, and token substitution utilities.
 """
 
 import os
+import re
 import sys
 import shutil
 import json
@@ -33,14 +34,98 @@ WORKSPACE_ALLOWED_DIRS = {
 }
 
 
-def resolve_workspace_root(fallback_root: Path) -> Path:
+def normalize_slug(raw: str, default: str = "application", max_length: int = 80) -> str:
+    """Canonical slug normalizer shared across UI, CLI, DB, and CampaignTracker."""
+    text = ("" if raw is None else str(raw)).strip().lower()
+    cleaned = re.sub(r"[^a-zA-Z0-9]+", "_", text)
+    cleaned = re.sub(r"_+", "_", cleaned).strip("_-")
+    if max_length > 0:
+        cleaned = cleaned[:max_length].rstrip("_-")
+    return cleaned or default
+
+
+def resolve_workspace_root(fallback_root: Optional[Path] = None) -> Path:
     """Resolves writable workspace root dynamically for dev and frozen runtimes."""
     env_home = os.environ.get("CAREER_OS_HOME", "").strip()
     if env_home:
         return Path(env_home).resolve()
     if getattr(sys, "frozen", False):
         return (Path.home() / "CareerOS_Workspace").resolve()
-    return fallback_root.resolve()
+    return (fallback_root or BUNDLE_DIR).resolve()
+
+
+def resolve_active_profile_root(workspace_root: Optional[Path] = None) -> Path:
+    """Resolves active profile directory (root or profiles/<slug>) dynamically."""
+    base_root = (workspace_root or resolve_workspace_root()).resolve()
+    try:
+        from .database import CareerOSDatabase
+
+        db = CareerOSDatabase(workspace_dir=base_root)
+        if db.is_initialized():
+            profile = db.get_active_profile()
+            rel_root = str(profile.get("rel_root") or "").strip()
+            if rel_root and rel_root != ".":
+                candidate = (base_root / rel_root).resolve()
+                candidate.relative_to(base_root)
+                if candidate.exists():
+                    return candidate
+    except ValueError:
+        raise
+    except Exception:
+        pass
+    return base_root
+
+
+_FRONTMATTER_RE = re.compile(r"^---\s*\r?\n(.*?)\r?\n---\s*(?:\r?\n(.*))?$", re.DOTALL)
+
+
+def _fallback_parse_frontmatter_lines(fm_text: str) -> Dict[str, Any]:
+    """Regex/JSON fallback parser used only if PyYAML is unavailable."""
+    meta: Dict[str, Any] = {}
+    for line in fm_text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or ":" not in stripped:
+            continue
+        k, v = stripped.split(":", 1)
+        k = k.strip()
+        v = v.strip()
+        if v.startswith("[") and v.endswith("]"):
+            try:
+                loaded = json.loads(v)
+                if isinstance(loaded, list):
+                    meta[k] = loaded
+                    continue
+            except Exception:
+                pass
+            items = re.findall(r'["\']([^"\']+)["\']', v)
+            meta[k] = items if items else [x.strip().strip("\"'") for x in v[1:-1].split(",") if x.strip()]
+        else:
+            meta[k] = v.strip("\"'")
+    return meta
+
+
+def parse_yaml_frontmatter(content: str) -> Tuple[Dict[str, Any], str]:
+    """Parse YAML frontmatter block safely, returning (metadata_dict, body)."""
+    if not content:
+        return {}, ""
+    match = _FRONTMATTER_RE.match(content)
+    if not match:
+        return {}, content
+    fm_text, body = match.groups()
+    body_text = body or ""
+    try:
+        import yaml  # Lazy import to preserve lean module startup
+    except ImportError:
+        return _fallback_parse_frontmatter_lines(fm_text), body_text
+
+    try:
+        parsed = yaml.safe_load(fm_text)
+    except yaml.YAMLError:
+        return {}, content
+
+    if parsed is None or not isinstance(parsed, dict):
+        return {}, body_text
+    return parsed, body_text
 
 
 def resolve_toolchain_binary(binary_name: str) -> Optional[str]:
@@ -156,12 +241,15 @@ class TemplateConfig:
         if config_path:
             self.config_path = config_path
         else:
-            if self._DEFAULT_CONFIG_PATH.exists():
-                self.config_path = self._DEFAULT_CONFIG_PATH
-            elif (BUNDLE_DIR / "template.config.json").exists():
-                self.config_path = BUNDLE_DIR / "template.config.json"
+            ws_dir = resolve_workspace_root(BUNDLE_DIR)
+            ws_cfg = ws_dir / "template.config.json"
+            bundle_cfg = BUNDLE_DIR / "template.config.json"
+            if ws_cfg.exists():
+                self.config_path = ws_cfg
+            elif bundle_cfg.exists():
+                self.config_path = bundle_cfg
             else:
-                self.config_path = self._DEFAULT_CONFIG_PATH
+                self.config_path = ws_cfg
         self.raw_data: Dict[str, Any] = self._load_config()
 
         self.version: str = self.raw_data.get("version", "2.0.0")

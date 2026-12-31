@@ -11,6 +11,7 @@ import os
 import sys
 import re
 import json
+import shlex
 import shutil
 import hashlib
 import tempfile
@@ -19,6 +20,7 @@ import tarfile
 import zipfile
 import subprocess
 import threading
+import urllib.parse
 import urllib.request
 import urllib.error
 from pathlib import Path
@@ -31,13 +33,27 @@ except ImportError:
     try:
         from scripts.core.version import APP_VERSION, GITHUB_REPO
     except ImportError:
-        APP_VERSION = "2.2.2"
+        APP_VERSION = "2.2.3"
         GITHUB_REPO = "wane-bs/career-os-template"
 
 
 class UpdateVerificationError(Exception):
     """Raised when release integrity, signature, or SHA-256 validation fails."""
     pass
+
+
+def _assert_https_url(url: str, label: str) -> None:
+    """Enforce strict HTTPS transport with non-empty netloc and no control chars/whitespace."""
+    if not isinstance(url, str) or not url.strip():
+        raise UpdateVerificationError(f"Cảnh báo bảo mật: {label} thiếu URL hợp lệ.")
+    cleaned = url.strip()
+    if any(ord(c) < 32 or ord(c) == 127 or c.isspace() for c in cleaned):
+        raise UpdateVerificationError(f"Cảnh báo bảo mật: {label} chứa ký tự điều khiển hoặc khoảng trắng không hợp lệ.")
+    parsed = urllib.parse.urlparse(cleaned)
+    if parsed.scheme.lower() != "https" or not parsed.netloc:
+        raise UpdateVerificationError(
+            f"Cảnh báo bảo mật: {label} bắt buộc phải sử dụng giao thức HTTPS (nhận được '{parsed.scheme or 'none'}')."
+        )
 
 
 @dataclass
@@ -333,6 +349,9 @@ class AutoUpdaterService:
         if not update_info.checksum_url:
             raise UpdateVerificationError("Thông tin bản cập nhật thiếu URL SHA256SUMS.txt.")
 
+        _assert_https_url(update_info.asset_download_url, "asset_download_url")
+        _assert_https_url(update_info.checksum_url, "checksum_url")
+
         created_temp_dir = False
         if download_dir:
             target_dir = Path(download_dir)
@@ -527,6 +546,17 @@ class AutoUpdaterService:
                 binary_name = Path(sys.executable).name
                 target_binary = target_app_dir / binary_name
 
+                for p_label, p_val in (
+                    ("bak_dir", str(bak_dir)),
+                    ("target_app_dir", str(target_app_dir)),
+                    ("new_app_source", str(new_app_source)),
+                    ("staging_dir", str(staging_dir)),
+                    ("target_binary", str(target_binary)),
+                ):
+                    if any(ch in p_val for ch in ('"', "\r", "\n")):
+                        shutil.rmtree(staging_dir, ignore_errors=True)
+                        return (False, f"Cảnh báo bảo mật: Đường dẫn {p_label} chứa ký tự không hợp lệ cho Windows .cmd.")
+
                 script_fd, script_path_str = tempfile.mkstemp(prefix="careeros_updater_", suffix=".cmd")
                 os.close(script_fd)
                 script_path = Path(script_path_str)
@@ -548,12 +578,16 @@ class AutoUpdaterService:
                     ":swap\r\n"
                     f'if exist "{bak_dir}" rmdir /s /q "{bak_dir}"\r\n'
                     f'move "{target_app_dir}" "{bak_dir}" >nul\r\n'
-                    f'move "{new_app_source}" "{target_app_dir}" >nul\r\n'
+                    f'move "{new_app_source}" "{target_app_dir}" >nul 2>&1\r\n'
                     "if errorlevel 1 (\r\n"
-                    f'  move "{bak_dir}" "{target_app_dir}" >nul\r\n'
-                    f'  if exist "{staging_dir}" rmdir /s /q "{staging_dir}"\r\n'
-                    '  del "%~f0"\r\n'
-                    "  exit /b 1\r\n"
+                    f'  robocopy "{new_app_source}" "{target_app_dir}" /E /MOVE /NFL /NDL /NJH /NJS /NC /NS /NP >nul\r\n'
+                    "  if errorlevel 8 (\r\n"
+                    f'    if exist "{target_app_dir}" rmdir /s /q "{target_app_dir}"\r\n'
+                    f'    move "{bak_dir}" "{target_app_dir}" >nul\r\n'
+                    f'    if exist "{staging_dir}" rmdir /s /q "{staging_dir}"\r\n'
+                    '    del "%~f0"\r\n'
+                    "    exit /b 1\r\n"
+                    "  )\r\n"
                     ")\r\n"
                     f'if exist "{bak_dir}" rmdir /s /q "{bak_dir}"\r\n'
                     f'if exist "{staging_dir}" rmdir /s /q "{staging_dir}"\r\n'
@@ -585,10 +619,38 @@ class AutoUpdaterService:
                 if installer_path.name.endswith((".tar.gz", ".tgz")):
                     with tarfile.open(installer_path, "r:*") as tar:
                         for member in tar.getmembers():
+                            if member.isdev() or member.ischr() or member.isblk() or member.isfifo():
+                                raise UpdateVerificationError(
+                                    f"Cảnh báo bảo mật: Tar slip / unsafe device entry detected trong '{member.name}'."
+                                )
                             target_member_path = (resolved_staging / member.name).resolve()
                             if not target_member_path.is_relative_to(resolved_staging):
-                                raise UpdateVerificationError(f"Cảnh báo bảo mật: Tar slip detected trong '{member.name}'.")
-                            tar.extract(member, staging_dir)
+                                raise UpdateVerificationError(
+                                    f"Cảnh báo bảo mật: Tar slip detected trong '{member.name}'."
+                                )
+                            if member.issym() or member.islnk():
+                                linkname = (member.linkname or "").strip()
+                                if not linkname or linkname.startswith("/") or (len(linkname) >= 2 and linkname[1] == ":"):
+                                    raise UpdateVerificationError(
+                                        f"Cảnh báo bảo mật: Tar slip / symlink escape detected trong '{member.name}'."
+                                    )
+                                if member.issym():
+                                    resolved_link = (target_member_path.parent / linkname).resolve()
+                                else:
+                                    resolved_link = (resolved_staging / linkname).resolve()
+                                if not resolved_link.is_relative_to(resolved_staging):
+                                    raise UpdateVerificationError(
+                                        f"Cảnh báo bảo mật: Tar slip / symlink escape detected trong '{member.name}'."
+                                    )
+                            if hasattr(tarfile, "data_filter"):
+                                try:
+                                    tar.extract(member, staging_dir, filter="data")
+                                except tarfile.FilterError as fe:
+                                    raise UpdateVerificationError(
+                                        f"Cảnh báo bảo mật: Tar slip detected trong '{member.name}': {fe}"
+                                    )
+                            else:
+                                tar.extract(member, staging_dir)
                 elif installer_path.name.endswith(".zip"):
                     with zipfile.ZipFile(installer_path, "r") as zf:
                         for member in zf.infolist():
@@ -626,6 +688,12 @@ class AutoUpdaterService:
             os.close(script_fd)
             script_path = Path(script_path_str)
 
+            bak_q = shlex.quote(str(bak_dir))
+            target_q = shlex.quote(str(target_app_dir))
+            new_q = shlex.quote(str(new_app_source))
+            staging_q = shlex.quote(str(staging_dir))
+            bin_q = shlex.quote(str(target_binary))
+
             # Generate atomic swap shell script with timeout, rollback protection, and cleanup
             script_content = f"""#!/bin/sh
 set -e
@@ -642,21 +710,21 @@ while kill -0 {current_pid} 2>/dev/null; do
 done
 
 # Atomically swap active binary folder with defensive rollback
-rm -rf "{bak_dir}"
-mv "{target_app_dir}" "{bak_dir}"
-if mv "{new_app_source}" "{target_app_dir}"; then
-    rm -rf "{bak_dir}"
-    rm -rf "{staging_dir}"
+rm -rf {bak_q}
+mv {target_q} {bak_q}
+if mv {new_q} {target_q}; then
+    rm -rf {bak_q}
+    rm -rf {staging_q}
 else
-    mv "{bak_dir}" "{target_app_dir}"
-    rm -rf "{staging_dir}"
+    mv {bak_q} {target_q}
+    rm -rf {staging_q}
     rm -f "$0"
     exit 1
 fi
 
 # Ensure binary is executable and relaunch
-chmod +x "{target_binary}" 2>/dev/null || true
-nohup "{target_binary}" >/dev/null 2>&1 &
+chmod +x {bin_q} 2>/dev/null || true
+nohup {bin_q} >/dev/null 2>&1 &
 rm -f "$0"
 """
             try:

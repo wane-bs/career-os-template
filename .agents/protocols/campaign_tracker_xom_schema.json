@@ -4,10 +4,14 @@
   "description": "Anonymized multi-JD campaign tracking, priority scoring, SLA radar, 4-round interview funnel diagnostics, and keyword conversion ROI schema.",
   "controlled_vocabularies": {
     "level_groups": [
+      "intern",
+      "fresher",
       "junior",
       "middle",
       "senior",
       "lead",
+      "manager",
+      "director",
       "fullstack"
     ],
     "work_modes": [

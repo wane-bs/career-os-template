@@ -19,6 +19,11 @@ from pathlib import Path
 from typing import Dict, List, Tuple, Any, Optional
 
 try:
+    from scripts.core.config import parse_yaml_frontmatter
+except ImportError:
+    from core.config import parse_yaml_frontmatter
+
+try:
     from scripts.core.guardrails import DeterministicGuardrailEvaluator
 except ImportError:
     try:
@@ -193,44 +198,17 @@ class SSOTNormalizer:
             "star_result": "",
         }
 
-        # Parse YAML frontmatter
-        fm_match = re.match(r"^---\s*\r?\n(.*?)\r?\n---\s*\r?\n(.*)$", content, re.DOTALL)
-        body = content
-        if fm_match:
-            fm_text = fm_match.group(1)
-            body = fm_match.group(2)
-            current_section = None
-            for line in fm_text.splitlines():
-                stripped = line.strip()
-                if not stripped or stripped.startswith("#"):
-                    continue
-                if stripped.startswith("id:"):
-                    data["id"] = stripped.split(":", 1)[1].strip().strip('"\'')
-                    current_section = None
-                elif stripped.startswith("company:"):
-                    data["company"] = stripped.split(":", 1)[1].strip().strip('"\'')
-                    current_section = None
-                elif stripped.startswith("role:"):
-                    data["role"] = stripped.split(":", 1)[1].strip().strip('"\'')
-                    current_section = None
-                elif stripped.startswith("duration:"):
-                    data["duration"] = stripped.split(":", 1)[1].strip().strip('"\'')
-                    current_section = None
-                elif stripped.startswith("location:"):
-                    data["location"] = stripped.split(":", 1)[1].strip().strip('"\'')
-                    current_section = None
-                elif stripped.startswith("department:"):
-                    data["department"] = stripped.split(":", 1)[1].strip().strip('"\'')
-                    current_section = None
-                elif stripped.startswith("verified_numbers:"):
-                    nums = re.findall(r'["\']([^"\']+)["\']', stripped)
-                    if nums:
-                        data["verified_numbers"] = nums
-                    current_section = "verified_numbers"
-                elif current_section == "verified_numbers" and stripped.startswith("-"):
-                    val = stripped[1:].strip().strip('"\'')
-                    if val and val not in data["verified_numbers"]:
-                        data["verified_numbers"].append(val)
+        meta, body = parse_yaml_frontmatter(content)
+        if meta:
+            for field in ("id", "company", "role", "duration", "location", "department"):
+                val = meta.get(field)
+                if val is not None:
+                    data[field] = str(val)
+            raw_nums = meta.get("verified_numbers")
+            if isinstance(raw_nums, list):
+                data["verified_numbers"] = [str(x) for x in raw_nums if x is not None]
+            elif raw_nums is not None and str(raw_nums).strip():
+                data["verified_numbers"] = [str(raw_nums).strip()]
 
         # Extract bullets under Harvard Bullet Points section or general bullet list
         bullets = []
@@ -258,55 +236,28 @@ class SSOTNormalizer:
             "problem_statement": "",
         }
 
-        fm_match = re.match(r"^---\s*\r?\n(.*?)\r?\n---\s*\r?\n(.*)$", content, re.DOTALL)
-        body = content
-        if fm_match:
-            fm_text = fm_match.group(1)
-            body = fm_match.group(2)
-            current_section = None
-            for line in fm_text.splitlines():
-                stripped = line.strip()
-                if not stripped or stripped.startswith("#"):
-                    continue
-                if stripped.startswith("id:"):
-                    data["id"] = stripped.split(":", 1)[1].strip().strip('"\'')
-                    current_section = None
-                elif stripped.startswith("name:"):
-                    data["name"] = stripped.split(":", 1)[1].strip().strip('"\'')
-                    current_section = None
-                elif stripped.startswith("title:"):
-                    data["name"] = stripped.split(":", 1)[1].strip().strip('"\'')
-                    current_section = None
-                elif stripped.startswith("repository:"):
-                    data["repository"] = stripped.split(":", 1)[1].strip().strip('"\'')
-                    current_section = None
-                elif stripped.startswith("timeline:"):
-                    data["timeline"] = stripped.split(":", 1)[1].strip().strip('"\'')
-                    current_section = None
-                elif stripped.startswith("tech_stack:") or stripped.startswith("technologies:"):
-                    raw_stack = stripped.split(":", 1)[1].strip()
-                    stack_items = re.findall(r'["\']([^"\']+)["\']', raw_stack)
-                    if stack_items:
-                        data["tech_stack"] = ", ".join(stack_items)
-                    elif raw_stack:
-                        data["tech_stack"] = raw_stack.strip("[]\"'")
-                    current_section = "tech_stack"
-                elif stripped.startswith("verified_numbers:"):
-                    nums = re.findall(r'["\']([^"\']+)["\']', stripped)
-                    if nums:
-                        data["verified_numbers"] = nums
-                    current_section = "verified_numbers"
-                elif current_section == "tech_stack" and stripped.startswith("-"):
-                    val = stripped[1:].strip().strip('"\'')
-                    if val:
-                        existing = [x.strip() for x in data["tech_stack"].split(",") if x.strip()]
-                        if val not in existing:
-                            existing.append(val)
-                            data["tech_stack"] = ", ".join(existing)
-                elif current_section == "verified_numbers" and stripped.startswith("-"):
-                    val = stripped[1:].strip().strip('"\'')
-                    if val and val not in data["verified_numbers"]:
-                        data["verified_numbers"].append(val)
+        meta, body = parse_yaml_frontmatter(content)
+        if meta:
+            if meta.get("id") is not None:
+                data["id"] = str(meta.get("id"))
+            raw_name = meta.get("name") if meta.get("name") is not None else meta.get("title")
+            if raw_name is not None:
+                data["name"] = str(raw_name)
+            raw_repo = meta.get("repository") if meta.get("repository") is not None else meta.get("repo_url")
+            if raw_repo is not None:
+                data["repository"] = str(raw_repo)
+            if meta.get("timeline") is not None:
+                data["timeline"] = str(meta.get("timeline"))
+            raw_stack = meta.get("tech_stack") if meta.get("tech_stack") is not None else meta.get("technologies")
+            if isinstance(raw_stack, list):
+                data["tech_stack"] = ", ".join(str(x) for x in raw_stack if x is not None)
+            elif raw_stack is not None:
+                data["tech_stack"] = str(raw_stack)
+            raw_nums = meta.get("verified_numbers")
+            if isinstance(raw_nums, list):
+                data["verified_numbers"] = [str(x) for x in raw_nums if x is not None]
+            elif raw_nums is not None and str(raw_nums).strip():
+                data["verified_numbers"] = [str(raw_nums).strip()]
 
         bullets = []
         for line in body.splitlines():
@@ -897,39 +848,38 @@ class SSOTNormalizer:
     @classmethod
     def serialize_experience(cls, data: Dict[str, Any]) -> str:
         """Serializes form data into standardized Experience entry with YAML Frontmatter."""
-        entry_id = data.get("id") or "exp_entry_01"
-        company = data.get("company") or "[SAMPLE_COMPANY]"
-        role = data.get("role") or "[SAMPLE_ROLE]"
-        duration = data.get("duration") or "[START_DATE] – [END_DATE]"
-        location = data.get("location") or "[LOCATION]"
-        dept = data.get("department") or "[DEPARTMENT_NAME]"
+        entry_id = str(data.get("id") or "exp_entry_01")
+        company = str(data.get("company") or "[SAMPLE_COMPANY]")
+        role = str(data.get("role") or "[SAMPLE_ROLE]")
+        duration = str(data.get("duration") or "[START_DATE] – [END_DATE]")
+        location = str(data.get("location") or "[LOCATION]")
+        dept = str(data.get("department") or "[DEPARTMENT_NAME]")
 
         # Collect verified numbers
-        bullets = data.get("bullets", [])
+        bullets = [str(b) for b in (data.get("bullets") or [])]
         all_bullet_str = " ".join(bullets)
         auto_nums = cls._extract_numbers(all_bullet_str)
-        declared_nums = data.get("verified_numbers", [])
+        declared_nums = [str(n) for n in (data.get("verified_numbers") or []) if n is not None]
         combined_nums = sorted(list({n for n in (list(auto_nums) + declared_nums) if not n.startswith("[")}))
 
         nums_yaml = json.dumps(combined_nums, ensure_ascii=False)
 
         lines = [
             "---",
-            f'id: "{entry_id}"',
-            f'company: "{company}"',
-            f'role: "{role}"',
-            f'duration: "{duration}"',
-            f'location: "{location}"',
-            f'department: "{dept}"',
+            f"id: {json.dumps(entry_id, ensure_ascii=False)}",
+            f"company: {json.dumps(company, ensure_ascii=False)}",
+            f"role: {json.dumps(role, ensure_ascii=False)}",
+            f"duration: {json.dumps(duration, ensure_ascii=False)}",
+            f"location: {json.dumps(location, ensure_ascii=False)}",
+            f"department: {json.dumps(dept, ensure_ascii=False)}",
             f"verified_numbers: {nums_yaml}",
             "bullet_pool:",
         ]
 
         for idx, b in enumerate(bullets, start=1):
-            clean_b = b.replace('"', '\\"')
             b_kws = cls._extract_bullet_keywords(b, [company, role])
-            lines.append(f'  - id: "b{idx}"')
-            lines.append(f'    text: "{clean_b}"')
+            lines.append(f'  - id: {json.dumps(f"b{idx}", ensure_ascii=False)}')
+            lines.append(f'    text: {json.dumps(b, ensure_ascii=False)}')
             lines.append(f"    keywords: {json.dumps(b_kws, ensure_ascii=False)}")
 
         lines.extend([
@@ -956,20 +906,20 @@ class SSOTNormalizer:
     @classmethod
     def serialize_project(cls, data: Dict[str, Any]) -> str:
         """Serializes form data into standardized Project entry with YAML Frontmatter."""
-        entry_id = data.get("id") or "proj_entry_01"
-        name = data.get("name") or "[PROJECT_NAME]"
-        repo = data.get("repository") or "[GITHUB_REPOSITORY_URL]"
-        timeline = data.get("timeline") or "[PROJECT_TIMELINE]"
+        entry_id = str(data.get("id") or "proj_entry_01")
+        name = str(data.get("name") or "[PROJECT_NAME]")
+        repo = str(data.get("repository") or data.get("repo_url") or "[GITHUB_REPOSITORY_URL]")
+        timeline = str(data.get("timeline") or "[PROJECT_TIMELINE]")
         tech_raw = data.get("tech_stack", "")
         if isinstance(tech_raw, list):
-            tech_items = tech_raw
+            tech_items = [str(t).strip() for t in tech_raw if t is not None and str(t).strip()]
         else:
             tech_items = [t.strip() for t in str(tech_raw).split(",") if t.strip()]
 
-        bullets = data.get("bullets", [])
+        bullets = [str(b) for b in (data.get("bullets") or [])]
         all_bullet_str = " ".join(bullets)
         auto_nums = cls._extract_numbers(all_bullet_str)
-        declared_nums = data.get("verified_numbers", [])
+        declared_nums = [str(n) for n in (data.get("verified_numbers") or []) if n is not None]
         combined_nums = sorted(list({n for n in (list(auto_nums) + declared_nums) if not n.startswith("[")}))
 
         nums_yaml = json.dumps(combined_nums, ensure_ascii=False)
@@ -977,20 +927,19 @@ class SSOTNormalizer:
 
         lines = [
             "---",
-            f'id: "{entry_id}"',
-            f'name: "{name}"',
-            f'repository: "{repo}"',
+            f"id: {json.dumps(entry_id, ensure_ascii=False)}",
+            f"name: {json.dumps(name, ensure_ascii=False)}",
+            f"repository: {json.dumps(repo, ensure_ascii=False)}",
             f"tech_stack: {tech_yaml}",
-            f'timeline: "{timeline}"',
+            f"timeline: {json.dumps(timeline, ensure_ascii=False)}",
             f"verified_numbers: {nums_yaml}",
             "bullet_pool:",
         ]
 
         for idx, b in enumerate(bullets, start=1):
-            clean_b = b.replace('"', '\\"')
             b_kws = cls._extract_bullet_keywords(b, [name] + tech_items[:3])
-            lines.append(f'  - id: "p{idx}"')
-            lines.append(f'    text: "{clean_b}"')
+            lines.append(f'  - id: {json.dumps(f"p{idx}", ensure_ascii=False)}')
+            lines.append(f'    text: {json.dumps(b, ensure_ascii=False)}')
             lines.append(f"    keywords: {json.dumps(b_kws, ensure_ascii=False)}")
 
         lines.extend([

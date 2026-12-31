@@ -7,7 +7,32 @@ and generates standardized Harvard/XYZ bullet blocks.
 """
 
 import re
+import urllib.parse
 from typing import List, Any
+
+
+_LATEX_ESCAPE_MAP = {
+    "\\": r"\textbackslash{}",
+    "&": r"\&",
+    "%": r"\%",
+    "$": r"\$",
+    "#": r"\#",
+    "_": r"\_",
+    "{": r"\{",
+    "}": r"\}",
+    "~": r"\textasciitilde{}",
+    "^": r"\textasciicircum{}",
+}
+_LATEX_ESCAPE_RE = re.compile(r"[\\&%$#_{}~^]")
+
+_URL_ESCAPE_MAP = {
+    "\\": r"\textbackslash{}",
+    "{": r"\{",
+    "}": r"\}",
+    "%": r"\%",
+    "#": r"\#",
+}
+_URL_ESCAPE_RE = re.compile(r"[\\{}%#]")
 
 
 class LaTeXSafeAdapter:
@@ -15,38 +40,44 @@ class LaTeXSafeAdapter:
 
     @staticmethod
     def escape_latex(text: str) -> str:
-        """Escape LaTeX reserved characters while preserving safe math and punctuation."""
+        """Escape LaTeX reserved characters in a single pass without double-escaping."""
         if not text:
             return ""
-
-        replacements = [
-            ("&", r"\&"),
-            ("%", r"\%"),
-            ("$", r"\$"),
-            ("#", r"\#"),
-            ("_", r"\_"),
-            ("{", r"\{"),
-            ("}", r"\}"),
-            ("~", r"\textasciitilde{}"),
-            ("^", r"\textasciicircum{}"),
-        ]
-
-        escaped = text
-        for char, repl in replacements:
-            # Avoid double-escaping already escaped macros
-            pattern = re.compile(r"(?<!\\)" + re.escape(char))
-            escaped = pattern.sub(repl, escaped)
-
-        return escaped
+        return _LATEX_ESCAPE_RE.sub(
+            lambda m: _LATEX_ESCAPE_MAP[m.group(0)],
+            str(text),
+        )
 
     @staticmethod
     def escape_url(url: str) -> str:
-        """Specifically escape URL characters (# and %) to prevent pdflatex compilation crashes."""
-        if not url:
+        """Validate URL scheme and escape LaTeX-sensitive URL characters cleanly."""
+        if not url or not isinstance(url, str):
             return ""
-        # In hyperref \href{...}, % must be escaped as \% and # as \#
-        safe_url = url.replace("%", r"\%").replace("#", r"\#")
-        return safe_url
+        cleaned = url.strip()
+        if not cleaned or any(ord(c) < 32 or ord(c) == 127 for c in cleaned):
+            return ""
+
+        try:
+            parsed = urllib.parse.urlparse(cleaned)
+        except ValueError:
+            return ""
+
+        scheme = (parsed.scheme or "").lower()
+        if scheme not in {"http", "https", "mailto"}:
+            return ""
+        if scheme in {"http", "https"}:
+            if not parsed.netloc:
+                return ""
+        elif scheme == "mailto":
+            addr = (parsed.path or "").strip()
+            local, sep, domain = addr.partition("@")
+            if not sep or not local or not domain:
+                return ""
+
+        return _URL_ESCAPE_RE.sub(
+            lambda m: _URL_ESCAPE_MAP[m.group(0)],
+            cleaned,
+        )
 
     @classmethod
     def format_bullet_list(cls, bullets: List[Any]) -> str:
@@ -105,8 +136,8 @@ class LaTeXSafeAdapter:
         safe_tech = cls.escape_latex(tech_stack)
         bullet_block = cls.format_bullet_list(bullets)
 
-        if repo_url:
-            safe_link = cls.escape_url(repo_url)
+        safe_link = cls.escape_url(repo_url)
+        if safe_link:
             repo_link = f"\\href{{{safe_link}}}{{\\small\\textbf{{[Code Repository]}}}}"
         else:
             repo_link = r"\textit{\small[Internal Project]}"

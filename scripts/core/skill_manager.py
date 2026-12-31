@@ -9,13 +9,14 @@ Provides:
 - Dynamic Skill Prompt Context Exporter for Google ADK and FastMCP.
 """
 
+import json
 import os
 import re
 import yaml
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple, Any, Union
 
-from .config import WORKSPACE_DIR
+from .config import resolve_workspace_root
 
 
 class PDKSkillValidator:
@@ -26,14 +27,35 @@ class PDKSkillValidator:
 
     FORBIDDEN_PATH_PATTERNS = [
         re.compile(r"/home/[a-zA-Z0-9_-]+", re.IGNORECASE),
-        re.compile(r"[A-Z]:\\[Users|Documents|Desktop]", re.IGNORECASE),
+        re.compile(r"/media/[a-zA-Z0-9_-]+", re.IGNORECASE),
+        re.compile(r"file:///m" r"edia/", re.IGNORECASE),
         re.compile(r"/Users/[a-zA-Z0-9_-]+", re.IGNORECASE),
+        re.compile(r"[A-Z]:\\(?:Users|Documents|Desktop)\\?", re.IGNORECASE),
     ]
 
-    FORBIDDEN_PII_PATTERNS = [
-        re.compile(r"\b[A-Za-z0-9._%+-]+@(?!example\.com)[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b"),
-        re.compile(r"(?:\+?84|0)[1-9][0-9]{8}\b"),
+    ALLOWED_EMAIL_DOMAINS = {"example.com", "example.org", "example.net"}
+    EMAIL_REGEX = re.compile(r"\b[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)\b")
+    PHONE_REGEX = re.compile(r"(?:\+?84|0)[1-9][0-9]{8}\b")
+    FORBIDDEN_EXEC_PATTERNS = [
+        "__import__('os').system",
+        "eval(",
+        "exec(",
+        "subprocess.Popen",
     ]
+    AUXILIARY_TEXT_SUFFIXES = {
+        ".md", ".txt", ".py", ".sh", ".ps1", ".json", ".yaml", ".yml", ".js", ".ts"
+    }
+
+    @classmethod
+    def _find_pii_violation(cls, text: str) -> Optional[str]:
+        for m in cls.EMAIL_REGEX.finditer(text):
+            domain = m.group(1).lower()
+            if domain not in cls.ALLOWED_EMAIL_DOMAINS:
+                return m.group(0)
+        phone_m = cls.PHONE_REGEX.search(text)
+        if phone_m:
+            return phone_m.group(0)
+        return None
 
     @classmethod
     def validate_skill_directory(cls, skill_dir: Path, workspace_root: Path) -> Tuple[bool, List[str], Dict[str, Any]]:
@@ -59,18 +81,25 @@ class PDKSkillValidator:
         if not skill_file.is_file():
             return False, [f"Missing required 'SKILL.md' specification file in '{resolved_dir.name}'."], {}
 
+        if skill_file.is_symlink():
+            try:
+                skill_file.resolve().relative_to(resolved_dir)
+                skill_file.resolve().relative_to(resolved_root)
+            except Exception:
+                return False, ["Security Violation: 'SKILL.md' symlink escapes skill directory or workspace root."], {}
+
         # 2. Parse and Validate SKILL.md Frontmatter
         try:
             content = skill_file.read_text(encoding="utf-8")
         except Exception as e:
             return False, [f"Failed to read SKILL.md: {e}"], {}
 
-        frontmatter_match = re.match(r"^---\s*\r?\n(.*?)\r?\n---\s*\r?\n(.*)$", content, re.DOTALL)
+        frontmatter_match = re.match(r"^---\s*\r?\n(.*?)\r?\n---\s*(?:\r?\n(.*))?$", content, re.DOTALL)
         if not frontmatter_match:
             return False, ["Invalid SKILL.md format: Missing YAML frontmatter delimited by '---'."], {}
 
         fm_text = frontmatter_match.group(1)
-        body_text = frontmatter_match.group(2)
+        body_text = frontmatter_match.group(2) or ""
 
         try:
             parsed_fm = yaml.safe_load(fm_text)
@@ -104,16 +133,55 @@ class PDKSkillValidator:
                 errors.append("Security Violation: Contains hardcoded absolute operating system paths.")
                 break
 
-        for pat in cls.FORBIDDEN_PII_PATTERNS:
-            m = pat.search(full_text)
-            if m:
-                errors.append(f"Privacy Violation: Contains concrete non-template PII entity: '{m.group(0)}'.")
-                break
+        pii_hit = cls._find_pii_violation(full_text)
+        if pii_hit:
+            errors.append(f"Privacy Violation: Contains concrete non-template PII entity: '{pii_hit}'.")
 
-        # 6. Check for dangerous content / scripts
-        for forbidden in ["__import__('os').system", "eval(", "exec(", "subprocess.Popen"]:
+        # 6. Check for dangerous content / scripts in SKILL.md body
+        for forbidden in cls.FORBIDDEN_EXEC_PATTERNS:
             if forbidden in body_text:
                 errors.append(f"Security Guardrail: Forbidden dangerous invocation pattern detected: '{forbidden}'.")
+
+        # 7. Recursively scan auxiliary files and symlinks inside the skill directory
+        for entry in sorted(resolved_dir.rglob("*")):
+            if entry == skill_file:
+                continue
+            rel_entry = entry.relative_to(resolved_dir).as_posix()
+            if entry.is_symlink():
+                try:
+                    resolved_entry = entry.resolve()
+                    resolved_entry.relative_to(resolved_dir)
+                    resolved_entry.relative_to(resolved_root)
+                except Exception:
+                    errors.append(
+                        f"Security Violation: Symlink '{rel_entry}' escapes skill directory or workspace root."
+                    )
+                    continue
+            if entry.is_file() and entry.suffix.lower() in cls.AUXILIARY_TEXT_SUFFIXES:
+                try:
+                    aux_text = entry.read_text(encoding="utf-8", errors="replace")
+                except Exception as e:
+                    errors.append(f"Failed to read auxiliary file '{rel_entry}': {e}")
+                    continue
+
+                for pat in cls.FORBIDDEN_PATH_PATTERNS:
+                    if pat.search(aux_text):
+                        errors.append(
+                            f"Security Violation ({rel_entry}): Contains hardcoded absolute operating system paths."
+                        )
+                        break
+
+                aux_pii = cls._find_pii_violation(aux_text)
+                if aux_pii:
+                    errors.append(
+                        f"Privacy Violation ({rel_entry}): Contains concrete non-template PII entity: '{aux_pii}'."
+                    )
+
+                for forbidden in cls.FORBIDDEN_EXEC_PATTERNS:
+                    if forbidden in aux_text:
+                        errors.append(
+                            f"Security Guardrail ({rel_entry}): Forbidden dangerous invocation pattern detected: '{forbidden}'."
+                        )
 
         is_valid = len(errors) == 0
         return is_valid, errors, metadata
@@ -132,7 +200,7 @@ class SkillManager:
     }
 
     def __init__(self, workspace_dir: Optional[Path] = None):
-        self.workspace_dir = (workspace_dir or WORKSPACE_DIR).resolve()
+        self.workspace_dir = (workspace_dir or resolve_workspace_root()).resolve()
         self.skills_dir = self.workspace_dir / ".agents" / "skills"
         self.validator = PDKSkillValidator()
 
@@ -212,41 +280,41 @@ class SkillManager:
         target_dir.mkdir(parents=True, exist_ok=False)
 
         desc = description.strip() or f"Custom user skill for {clean_name} career operations."
-        template_content = f"""---
-name: {clean_name}
-description: {desc}
-version: 1.0.0
-author: {author}
-tags: [{category}, custom]
----
-
-# {clean_name.replace('-', ' ').title()} Protocol
-
-> {desc}
-
----
-
-## 1. Overview & Objective
-Briefly describe what this custom skill accomplishes and when it should be triggered.
-
----
-
-## 2. Input Requirements
-Define the required inputs (e.g., candidate goals, specific project metadata, or analytical benchmarks).
-
----
-
-## 3. Step-by-Step Execution Procedure
-1. **Step 1: Input Analysis** — Inspect and validate candidate context.
-2. **Step 2: Processing & Transformation** — Perform specialized reasoning.
-3. **Step 3: Verification & Output** — Ensure zero-hallucination and format compliance.
-
----
-
-## 4. Safety Guardrails
-- Maintain strict SSOT alignment (no unverified claims).
-- Do not hardcode private credentials or absolute machine paths.
-"""
+        fm_payload = {
+            "name": clean_name,
+            "description": desc,
+            "version": "1.0.0",
+            "author": str(author),
+            "tags": [str(category), "custom"],
+        }
+        fm_yaml = yaml.safe_dump(
+            fm_payload,
+            allow_unicode=True,
+            sort_keys=False,
+            default_flow_style=False,
+        ).strip()
+        template_content = (
+            f"---\n"
+            f"{fm_yaml}\n"
+            f"---\n\n"
+            f"# {clean_name.replace('-', ' ').title()} Protocol\n\n"
+            f"> {desc}\n\n"
+            f"---\n\n"
+            f"## 1. Overview & Objective\n"
+            f"Briefly describe what this custom skill accomplishes and when it should be triggered.\n\n"
+            f"---\n\n"
+            f"## 2. Input Requirements\n"
+            f"Define the required inputs (e.g., candidate goals, specific project metadata, or analytical benchmarks).\n\n"
+            f"---\n\n"
+            f"## 3. Step-by-Step Execution Procedure\n"
+            f"1. **Step 1: Input Analysis** — Inspect and validate candidate context.\n"
+            f"2. **Step 2: Processing & Transformation** — Perform specialized reasoning.\n"
+            f"3. **Step 3: Verification & Output** — Ensure zero-hallucination and format compliance.\n\n"
+            f"---\n\n"
+            f"## 4. Safety Guardrails\n"
+            f"- Maintain strict SSOT alignment (no unverified claims).\n"
+            f"- Do not hardcode private credentials or absolute machine paths.\n"
+        )
         skill_file = target_dir / "SKILL.md"
         skill_file.write_text(template_content, encoding="utf-8")
         return target_dir

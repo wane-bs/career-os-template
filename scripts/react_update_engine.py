@@ -13,8 +13,10 @@ import os
 import sys
 import re
 import json
+import uuid
 import argparse
 import subprocess
+from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Set, Tuple, Any, Optional
 
@@ -121,14 +123,17 @@ class MetadataScaffolder:
         """Create new markdown file with valid YAML frontmatter matching intent."""
         metrics_quoted = [f'"{m}"' for m in metrics]
         metrics_yaml = f"[{', '.join(metrics_quoted)}]"
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+        uid = uuid.uuid4().hex[:8]
 
         if intent == INTENT_EXP:
             target_dir = self.workspace_root / "metadata" / "portfolio" / "experiences"
             target_dir.mkdir(parents=True, exist_ok=True)
-            new_file = target_dir / "exp_generated_entry.md"
+            entry_id = f"exp_{ts}_{uid}"
+            new_file = target_dir / f"{entry_id}.md"
             content = (
                 f"---\n"
-                f'id: "exp_generated_entry"\n'
+                f'id: "{entry_id}"\n'
                 f'company: "Enterprise Partner"\n'
                 f'role: "Data Analyst"\n'
                 f'duration: "Jan 2024 – Present"\n'
@@ -145,10 +150,11 @@ class MetadataScaffolder:
         elif intent == INTENT_PROJ:
             target_dir = self.workspace_root / "metadata" / "portfolio" / "projects"
             target_dir.mkdir(parents=True, exist_ok=True)
-            new_file = target_dir / "proj_generated_entry.md"
+            entry_id = f"proj_{ts}_{uid}"
+            new_file = target_dir / f"{entry_id}.md"
             content = (
                 f"---\n"
-                f'id: "proj_generated_entry"\n'
+                f'id: "{entry_id}"\n'
                 f'name: "Automated Data Pipeline"\n'
                 f'tech_stack: "Python, SQL, Docker"\n'
                 f'repo_url: "https://github.com/candidate-dev/pipeline"\n'
@@ -201,7 +207,7 @@ class ReActUpdateEngine:
 
     @classmethod
     def execute_react_step(cls, user_prompt: str, dry_run: bool = False, workspace_root: Optional[Path] = None) -> Dict[str, Any]:
-        root = workspace_root or WORKSPACE_ROOT
+        root = (workspace_root or resolve_workspace_root(SCRIPT_DIR.parent)).resolve()
         intent = IntentClassifier.classify(user_prompt)
         intent_info = INTENT_MAPPING[intent]
         metrics = list(DeterministicGuardrailEvaluator.extract_numeric_tokens(user_prompt))

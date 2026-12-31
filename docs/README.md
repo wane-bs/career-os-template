@@ -46,11 +46,11 @@ flowchart TD
         TOKEN_MGR -.-> S0
     end
 
-    subgraph Layer4["4. Automated Sentinels & Test Suite (59 Tests)"]
+    subgraph Layer4["4. Automated Sentinels & Test Suite (175 Tests)"]
         SSOT_S["validate_ssot.py<br/><i>Nums(Payload) &sube; Nums(SSOT)</i>"]
         RULE_S["validate_cv_rules.py<br/><i>YAML Schema & Project Links</i>"]
         ATS_S["pdftotext ATS Scanner<br/><i>Lexical Keyword Match (&ge; 80%)</i>"]
-        TEST_S["59 Unit Tests (tests/)<br/><i>Dynamics, Core, Integration, UI Smoke, AppTest, Leakage</i>"]
+        TEST_S["175 Unit Tests (tests/)<br/><i>Dynamics, Core, Integration, UI Smoke, AppTest, Leakage</i>"]
         SMOKE_S["launcher.py --smoke-test<br/><i>CAREER_OS_SMOKE_TEST_OK</i>"]
     end
 
@@ -110,7 +110,7 @@ stateDiagram-v2
 
 ## 4. Deterministic Sentinels & Verification Suite
 
-CareerOS ships with an automated sentinel suite and a 59-test verification engine:
+CareerOS ships with an automated sentinel suite and a 175-test verification engine:
 
 | Công Cụ / Sentinel Script | Vai Trò Kỹ Thuật | Tiêu Chuẩn Đạt (Pass Criteria) |
 | :--- | :--- | :--- |
@@ -119,7 +119,7 @@ CareerOS ships with an automated sentinel suite and a 59-test verification engin
 | **`scripts/tailor_pipeline.py`** | Mã hóa ký tự đặc biệt LaTeX (`LaTeXSafeAdapter`), kiểm tra giới hạn 160 ký tự/bullet, bơm dữ liệu vào template. | Exit code 0, unit tests passed. |
 | **`scripts/react_update_engine.py`** | Động cơ tương tác DSPy ReAct, phân loại 5 ý định cập nhật và sinh mẫu phản hồi chuẩn hóa. | Exit code 0, 100% intent accuracy. |
 | **`scripts/compile_cv.py`** | Biên dịch đa pass `pdflatex`, cô lập tệp `.aux` vào `dist/aux/`, kiểm tra `Pages == 1` bằng `pdfinfo`. | Exit code 0, PDF generated strictly on 1 page. |
-| **`tests/` (59 Unit Tests)** | Kiểm thử động thái bootstrap, tầng lõi mật mã (Stage Token, Secret Vault, ADK, FastMCP), tích hợp toàn trình, UI smoke, AppTest và Zero-Leakage. | Exit code 0, 59 tests OK (skipped=7 khi thiếu Streamlit). |
+| **`tests/` (175 Unit Tests)** | Kiểm thử động thái bootstrap, tầng lõi mật mã (Stage Token, Secret Vault, ADK, FastMCP), tích hợp toàn trình, UI smoke, AppTest, Red Team RT-01..RT-16 và Zero-Leakage. | Exit code 0, 175 tests OK (0 skipped khi có Streamlit). |
 | **`launcher.py --smoke-test`** | Kiểm thử khói độc lập trong thư mục tạm, nạp subsystem, set/get vault secret, cấp phát StageToken S0 và sinh MCP config. | Exit code 0, in ra marker `CAREER_OS_SMOKE_TEST_OK`. |
 | **`packaging/build_local.py`** | Rà soát artifact bảo mật sau khi đóng gói PyInstaller (`ArtifactSecurityGuardrail`), cấm rò rỉ file `.env*`, PII và đường dẫn máy cục bộ. | Exit code 0, audit thành công toàn bộ `dist/CareerOS/`. |
 

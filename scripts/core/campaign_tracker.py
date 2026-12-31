@@ -30,7 +30,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
-from .config import WORKSPACE_DIR
+from .config import normalize_slug, resolve_workspace_root
 from .database import CareerOSDatabase, DatabaseGuardrailEvaluator, _sha256_bytes, _utc_now_iso
 from .sentinels import AbstractSentinel
 
@@ -211,7 +211,17 @@ class CampaignConfigManager:
         "schema_version": "1.0.0",
         "template_codename": "theme_xom_campaign_analytics",
         "controlled_vocabularies": {
-            "level_groups": ["junior", "middle", "senior", "lead", "fullstack"],
+            "level_groups": [
+                "intern",
+                "fresher",
+                "junior",
+                "middle",
+                "senior",
+                "lead",
+                "manager",
+                "director",
+                "fullstack",
+            ],
             "work_modes": ["onsite", "hybrid", "remote"],
             "application_sources": [
                 "linkedin",
@@ -357,7 +367,7 @@ class CampaignConfigManager:
     }
 
     def __init__(self, workspace_dir: Optional[Path] = None):
-        self.workspace_dir = (workspace_dir or WORKSPACE_DIR).resolve()
+        self.workspace_dir = (workspace_dir or resolve_workspace_root()).resolve()
         self.schema_path = self.workspace_dir / self.PROTOCOL_REL_PATH
         self.schema: Dict[str, Any] = self._load_schema()
 
@@ -897,7 +907,7 @@ class CampaignTrackerEngine:
         workspace_dir: Optional[Path] = None,
         db: Optional[CareerOSDatabase] = None,
     ):
-        self.workspace_dir = (workspace_dir or (db.workspace_dir if db else WORKSPACE_DIR)).resolve()
+        self.workspace_dir = (workspace_dir or (db.workspace_dir if db else resolve_workspace_root())).resolve()
         self.db = db or CareerOSDatabase(workspace_dir=self.workspace_dir)
         self.config_mgr = CampaignConfigManager(self.workspace_dir)
         self.guardrail = CampaignGuardrailEvaluator(self.workspace_dir, self.config_mgr)
@@ -1241,8 +1251,7 @@ class CampaignTrackerEngine:
             base_app = self.db.create_application(clean_company, clean_role, profile_id=profile_id)
             slug = str(base_app["slug"])
         else:
-            raw_slug = re.sub(r"[^a-z0-9]+", "_", f"{clean_company}_{clean_role}".lower()).strip("_")[:80]
-            slug = raw_slug or f"app_{uuid.uuid4().hex[:8]}"
+            slug = normalize_slug(f"{clean_company}_{clean_role}", default=f"app_{uuid.uuid4().hex[:8]}")
 
         now = _utc_now_iso()
         core_status = self.config_mgr.map_to_core_status(v_status)
@@ -1903,7 +1912,7 @@ class CampaignTrackerEngine:
                 st_rec = kw_stats[norm]
                 st_rec["count"] += 1
                 st_rec["match_sum"] += float(x["jd_match_score"])
-                if lvl == "junior":
+                if lvl in ("intern", "fresher", "junior"):
                     st_rec["junior_count"] += 1
                 elif lvl == "middle":
                     st_rec["middle_count"] += 1

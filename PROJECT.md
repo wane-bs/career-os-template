@@ -22,8 +22,8 @@
   - `scripts/ui/tab_ssot.py`: SSOT Manager tab (`render_ssot_tab()`, key prefix `ssot_`).
   - `scripts/ui/tab_cv_compiler.py`: Auto CV Compiler tab (`render_cv_compiler_tab()`, key prefix `cv_`).
   - `scripts/ui/tab_interview.py`: Interview Prep tab (`render_interview_tab()`, key prefix `iv_`).
-- **Comprehensive Test Suite (59 Tests in `tests/`)**:
-  - `test_bootstrap_dynamics.py` (3 tests), `test_core_architecture.py` (24 tests), `test_integration_pipeline.py` (8 tests), `test_security_leakage.py` (5 tests), `test_ui_apptest.py` (7 tests), `test_ui_smoke.py` (12 tests).
+- **Comprehensive Test Suite (175 Tests across 16 modules in `tests/`)**:
+  - `test_backup_manager.py` (10), `test_bootstrap_dynamics.py` (3), `test_campaign_tracker_xom.py` (9), `test_core_architecture.py` (26), `test_cv_ocr_parser.py` (11), `test_database_engine.py` (11), `test_human_writing_and_coordination.py` (6), `test_integration_pipeline.py` (8), `test_pdk_skill_manager.py` (9), `test_red_team_rt01_to_rt16.py` (19), `test_security_leakage.py` (5), `test_ssot_autofill.py` (11), `test_system_optimization.py` (6), `test_ui_apptest.py` (7), `test_ui_smoke.py` (12), `test_updater.py` (22).
 
 ## Feature Inventory
 | # | Feature | Description | Milestone | Source |
@@ -33,14 +33,14 @@
 | 3 | Core Cryptographic & Vault Architecture | Document RFC 7519 Stage Tokens (S0-S4), Compliant Secret Vault (Keyring + RAM fallback + Right to Erasure + PII masking), ADK 3-mode, FastMCP 4 tools | M1 | Survey (explorer_1, explorer_2) |
 | 4 | Release Notes & System Guide Expansion | Keep `RELEASE_NOTES_v2.0.md` intact, create `RELEASE_NOTES_v2.1.md`, add Sections 6-11 to `docs/SYSTEM_GUIDE.md` | M1 | Survey (explorer_1, explorer_2) |
 | 5 | Rules & Agent Documentation Sync | Synchronize `RULE.template.md`, `scripts/AGENTS.md`, `.agents/protocols/tool_routing_matrix.md`, `.agents/protocols/canned_responses.md` | M2 | Survey (explorer_1, explorer_2) |
-| 6 | Architecture Diagrams, ASCII Tree & Zero-Leakage Audit | Synchronize 100% verified ASCII tree and Mermaid diagrams across all docs, run 59 tests and Zero-Leakage verification | M3 | Survey (explorer_1, explorer_2) |
+| 6 | Architecture Diagrams, ASCII Tree & Zero-Leakage Audit | Synchronize 100% verified ASCII tree and Mermaid diagrams across all docs, run 175 tests and Zero-Leakage verification | M3 | Survey (explorer_1, explorer_2) |
 
 ## Milestones
 | # | Name | Scope | Dependencies | Status |
 |---|------|-------|-------------|--------|
 | 1 | General Docs & Release Guides (R1) | `README.md`, `PUBLISH_GUIDE.md`, `docs/README.md`, `docs/SYSTEM_GUIDE.md`, `docs/RELEASE_NOTES_v2.1.md` | Survey | DONE |
 | 2 | Rules & Agent Docs (R2) | `RULE.template.md`, `scripts/AGENTS.md`, `.agents/protocols/tool_routing_matrix.md`, `.agents/protocols/canned_responses.md` | M1 | DONE |
-| 3 | Sychronization, Diagrams & Zero-Leakage Audit (R3) | ASCII trees & Mermaid diagrams across all docs, 59-test suite & `test_security_leakage.py` verification | M1, M2 | DONE |
+| 3 | Sychronization, Diagrams & Zero-Leakage Audit (R3) | ASCII trees & Mermaid diagrams across all docs, 175-test suite & `test_security_leakage.py` verification | M1, M2 | DONE |
 
 ## Code Layout & Write Ownership
 - **Exclusive Worker Ownership (Documentation Files ONLY)**:

@@ -13,7 +13,7 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Dict, List, Set, Any, Tuple, Optional
 
-from .config import TemplateConfig
+from .config import TemplateConfig, parse_yaml_frontmatter
 from .guardrails import DeterministicGuardrailEvaluator
 
 
@@ -86,22 +86,194 @@ class SSOTSentinel(AbstractSentinel):
                     continue
                 try:
                     text = md_file.read_text(encoding="utf-8")
-                    fm_match = re.match(r"^---\s*\r?\n(.*?)\r?\n---\s*\r?\n(.*)$", text, re.DOTALL)
-                    if fm_match:
-                        fm_text, body = fm_match.groups()
-                        for line in fm_text.splitlines():
-                            if line.startswith("verified_numbers:"):
-                                raw_nums = re.findall(r'["\']([^"\']+)["\']', line)
-                                metrics.update(raw_nums)
+                    meta, body = parse_yaml_frontmatter(text)
+                    if meta:
+                        raw_vnums = meta.get("verified_numbers")
+                        if isinstance(raw_vnums, list):
+                            for item in raw_vnums:
+                                if item is not None:
+                                    s_item = str(item)
+                                    metrics.add(s_item)
+                                    metrics.update(DeterministicGuardrailEvaluator.extract_numeric_tokens(s_item))
+                        elif raw_vnums is not None:
+                            s_item = str(raw_vnums)
+                            metrics.add(s_item)
+                            metrics.update(DeterministicGuardrailEvaluator.extract_numeric_tokens(s_item))
                         text = body
                     metrics.update(DeterministicGuardrailEvaluator.extract_numeric_tokens(text))
                 except Exception:
                     pass
         return {m for m in metrics if not m.startswith("[")}
 
+    def _resolve_canonical_email(self) -> Optional[str]:
+        """Read canonical email from metadata/core/profile(.template).md if present."""
+        core_dir = self.workspace_root / "metadata" / "core"
+        profile_target = core_dir / "profile.md"
+        if not profile_target.exists():
+            profile_target = core_dir / "profile.template.md"
+        if not profile_target.exists():
+            return None
+        try:
+            profile_content = profile_target.read_text(encoding="utf-8")
+            p_email_match = re.search(r"[-*]\s+\*\*Email\*\*:\s*([^\s]+)", profile_content)
+            return p_email_match.group(1).strip() if p_email_match else None
+        except Exception:
+            return None
+
+    def _check_text_safety(
+        self,
+        text: str,
+        label: str,
+        field_desc: str,
+        leakage_patterns: List[re.Pattern],
+        secret_patterns: List[re.Pattern],
+    ) -> List[str]:
+        """Check a text string against forbidden terms, leakage patterns, and secret patterns."""
+        errs: List[str] = []
+        if not text:
+            return errs
+        for term, reason in self.config.forbidden_academic_terms:
+            if term in text:
+                errs.append(
+                    f"❌ [FORBIDDEN TERM] {label}: Found '{term}' ({reason}) in {field_desc}"
+                )
+        for lp in leakage_patterns:
+            if lp.search(text):
+                errs.append(
+                    f"❌ [LOCAL PATH LEAKAGE] {label}: Found prohibited local path matching '{lp.pattern}' in {field_desc}"
+                )
+        for sp in secret_patterns:
+            if sp.search(text):
+                errs.append(
+                    f"❌ [SECRET LEAKAGE] {label}: Found prohibited secret matching pattern '{sp.pattern}' in {field_desc}"
+                )
+        return errs
+
+    def audit_payload_dict(
+        self,
+        data: Dict[str, Any],
+        ssot_numbers: Set[str],
+        label: str = "payload",
+    ) -> List[str]:
+        """Audit an in-memory payload dict for numeric grounding, forbidden terms, paths, and secrets."""
+        payload_errors: List[str] = []
+        if not isinstance(data, dict):
+            return [f"❌ [PAYLOAD PARSE ERROR] {label}: Payload must be a JSON object"]
+
+        leakage_patterns = [re.compile(p) for p in self.config.leakage_patterns]
+        secret_patterns = [re.compile(p) for p in self.config.secret_patterns]
+
+        def _check_numeric(text: str, field_desc: str) -> None:
+            if not text:
+                return
+            gen_nums = DeterministicGuardrailEvaluator.extract_numeric_tokens(text)
+            clean_gen = {n for n in gen_nums if not n.startswith("[")}
+            hallucinated = clean_gen - ssot_numbers
+            if hallucinated:
+                payload_errors.append(
+                    f"❌ [ERR_HALLUCINATED_NUMERIC] {label}: Found ungrounded numbers "
+                    f"{hallucinated} in {field_desc}: '{text[:80]}...'"
+                )
+
+        # Top-level summary fields
+        for summary_key in ("summary", "professional_summary"):
+            val = data.get(summary_key)
+            if val is None:
+                continue
+            val_str = (
+                val
+                if isinstance(val, str)
+                else (json.dumps(val, ensure_ascii=False) if isinstance(val, (dict, list)) else str(val))
+            )
+            if val_str.strip():
+                _check_numeric(val_str, summary_key)
+                payload_errors.extend(
+                    self._check_text_safety(val_str, label, summary_key, leakage_patterns, secret_patterns)
+                )
+
+        # Top-level metadata fields
+        for top_key in ("company", "target_role"):
+            val = data.get(top_key)
+            if val is not None:
+                payload_errors.extend(
+                    self._check_text_safety(str(val), label, top_key, leakage_patterns, secret_patterns)
+                )
+
+        # Experiences & Projects
+        for section in ("experiences", "projects"):
+            meta_keys = (
+                ("company", "role", "duration", "location")
+                if section == "experiences"
+                else ("name", "tech_stack", "repo_url", "repository")
+            )
+            entries = data.get(section, [])
+            if not isinstance(entries, list):
+                continue
+            for idx, item in enumerate(entries):
+                if not isinstance(item, dict):
+                    continue
+                for mk in meta_keys:
+                    mv = item.get(mk)
+                    if mv is None:
+                        continue
+                    mv_str = ", ".join(str(x) for x in mv if x is not None) if isinstance(mv, list) else str(mv)
+                    payload_errors.extend(
+                        self._check_text_safety(mv_str, label, f"{section}[{idx}].{mk}", leakage_patterns, secret_patterns)
+                    )
+                bullets = item.get("bullets", [])
+                if isinstance(bullets, list):
+                    for b_idx, b in enumerate(bullets):
+                        raw_text = b.get("text", "") if isinstance(b, dict) else b
+                        b_text = (
+                            ""
+                            if raw_text is None
+                            else (
+                                raw_text
+                                if isinstance(raw_text, str)
+                                else (
+                                    json.dumps(raw_text, ensure_ascii=False)
+                                    if isinstance(raw_text, (dict, list))
+                                    else str(raw_text)
+                                )
+                            )
+                        )
+                        _check_numeric(b_text, f"{section}[{idx}].bullets[{b_idx}]")
+                        payload_errors.extend(
+                            self._check_text_safety(
+                                b_text, label, f"{section}[{idx}].bullets[{b_idx}]", leakage_patterns, secret_patterns
+                            )
+                        )
+
+        # Flat tailored_bullets array
+        tailored_bullets = data.get("tailored_bullets", [])
+        if isinstance(tailored_bullets, list):
+            for b_idx, b in enumerate(tailored_bullets):
+                raw_text = b.get("text", "") if isinstance(b, dict) else b
+                b_text = (
+                    ""
+                    if raw_text is None
+                    else (
+                        raw_text
+                        if isinstance(raw_text, str)
+                        else (
+                            json.dumps(raw_text, ensure_ascii=False)
+                            if isinstance(raw_text, (dict, list))
+                            else str(raw_text)
+                        )
+                    )
+                )
+                _check_numeric(b_text, f"tailored_bullets[{b_idx}]")
+                payload_errors.extend(
+                    self._check_text_safety(
+                        b_text, label, f"tailored_bullets[{b_idx}]", leakage_patterns, secret_patterns
+                    )
+                )
+
+        return payload_errors
+
     def audit_payload_numbers(self, ssot_numbers: Set[str]) -> List[str]:
-        """Audit tailored_payload.json files to ensure numerical veracity."""
-        payload_errors = []
+        """Audit tailored_payload.json files to ensure numerical veracity and text safety."""
+        payload_errors: List[str] = []
         app_dir = self.workspace_root / "metadata" / "applications"
         if not app_dir.exists():
             return payload_errors
@@ -110,22 +282,69 @@ class SSOTSentinel(AbstractSentinel):
             try:
                 data = json.loads(payload_file.read_text(encoding="utf-8"))
                 rel_path = payload_file.relative_to(self.workspace_root)
-                for section in ["experiences", "projects"]:
-                    for item in data.get(section, []):
-                        for b in item.get("bullets", []):
-                            b_text = b.get("text", "") if isinstance(b, dict) else str(b)
-                            gen_nums = DeterministicGuardrailEvaluator.extract_numeric_tokens(b_text)
-                            clean_gen = {n for n in gen_nums if not n.startswith("[")}
-                            hallucinated = clean_gen - ssot_numbers
-                            if hallucinated:
-                                payload_errors.append(
-                                    f"❌ [ERR_HALLUCINATED_NUMERIC] {rel_path}: Found ungrounded numbers "
-                                    f"{hallucinated} in bullet: '{b_text[:80]}...'"
-                                )
+                payload_errors.extend(self.audit_payload_dict(data, ssot_numbers, str(rel_path)))
             except Exception as e:
                 payload_errors.append(f"❌ [PAYLOAD PARSE ERROR] {payload_file.name}: {e}")
 
         return payload_errors
+
+    def audit_tex_content(
+        self,
+        content: str,
+        label: str = "rendered.tex",
+        canonical_email: Optional[str] = None,
+    ) -> List[str]:
+        """Audit rendered LaTeX content for syntax balance, leakage, secrets, email conflicts, and forbidden terms."""
+        errs: List[str] = []
+        email_regex = re.compile(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+")
+        leakage_patterns = [re.compile(p) for p in self.config.leakage_patterns]
+        secret_patterns = [re.compile(p) for p in self.config.secret_patterns]
+        resolved_email = canonical_email if canonical_email is not None else self._resolve_canonical_email()
+
+        begins = re.findall(r"\\begin\{([a-zA-Z*]+)\}", content)
+        ends = re.findall(r"\\end\{([a-zA-Z*]+)\}", content)
+        if sorted(begins) != sorted(ends):
+            errs.append(
+                f"❌ [LATEX SYNTAX ERROR] Unbalanced environments in {label}: "
+                f"{len(begins)} \\begin vs {len(ends)} \\end"
+            )
+
+        for lp in leakage_patterns:
+            if lp.search(content):
+                errs.append(
+                    f"❌ [LOCAL PATH LEAKAGE] Found prohibited local path matching '{lp.pattern}' in: {label}"
+                )
+
+        for sp in secret_patterns:
+            if sp.search(content):
+                errs.append(
+                    f"❌ [SECRET LEAKAGE] Found prohibited secret matching pattern '{sp.pattern}' in: {label}"
+                )
+
+        found_emails = email_regex.findall(content)
+        is_placeholder = bool(
+            resolved_email and resolved_email.startswith("[") and resolved_email.endswith("]")
+        )
+        for fe in found_emails:
+            if resolved_email and not is_placeholder:
+                if fe.lower() != resolved_email.lower():
+                    errs.append(
+                        f"❌ [UNAUTHORIZED EMAIL CONFLICT] Found '{fe}' in {label}, "
+                        f"conflicting with SSOT canonical email '{resolved_email}'"
+                    )
+            elif is_placeholder:
+                errs.append(
+                    f"❌ [UNAUTHORIZED EMAIL CONFLICT] Found concrete email '{fe}' in {label}, "
+                    f"while SSOT profile email is still placeholder '{resolved_email}'"
+                )
+
+        for term, reason in self.config.forbidden_academic_terms:
+            if term in content:
+                errs.append(
+                    f"❌ [FORBIDDEN TERM] Found '{term}' ({reason}) in: {label}"
+                )
+
+        return errs
 
     def run_audit(self, json_mode: bool = False) -> bool:
         """Run complete SSOT audit pass."""
@@ -294,6 +513,29 @@ class SSOTSentinel(AbstractSentinel):
                                 self.errors.append(
                                     f"❌ [FORBIDDEN TERM] Found '{term}' ({reason}) in: {rel_path}"
                                 )
+
+        # 2b. Explicitly scan dist/aux/**/*.tex artifacts (excluding dist/pdf and build aux logs)
+        aux_dir = self.workspace_root / "dist" / "aux"
+        if aux_dir.exists():
+            for aux_tex in sorted(aux_dir.rglob("*.tex")):
+                if not aux_tex.is_file():
+                    continue
+                rel_path = aux_tex.relative_to(self.workspace_root)
+                checked_files += 1
+                try:
+                    content = aux_tex.read_text(encoding="utf-8")
+                except Exception as ex:
+                    self.errors.append(f"❌ [READ ERROR] Cannot open {rel_path}: {ex}")
+                    continue
+
+                syntax_checks += 1
+                leakage_checks += len(leakage_patterns)
+                secret_checks += len(secret_patterns)
+                email_checks += len(email_regex.findall(content))
+                forbidden_checks += len(self.config.forbidden_academic_terms)
+                self.errors.extend(
+                    self.audit_tex_content(content, label=str(rel_path), canonical_email=canonical_email)
+                )
 
         # 3. Numerical Veracity
         ssot_numbers = self.collect_ssot_metrics()

@@ -45,10 +45,23 @@ except ImportError:
         CareerOSDatabase = None  # type: ignore
         HarvardCVOCRService = None  # type: ignore
 
+_FALLBACK_ROOT: Path = Path(__file__).resolve().parent.parent.parent
+
+try:
+    from scripts.core.config import resolve_workspace_root, resolve_active_profile_root
+except ImportError:
+    try:
+        from core.config import resolve_workspace_root, resolve_active_profile_root
+    except ImportError:
+        resolve_workspace_root = None  # type: ignore
+        resolve_active_profile_root = None  # type: ignore
+
 try:
     from scripts.ui.shared import (
         PROJECT_ROOT,
-        resolve_active_profile_root,
+        SafeProcessAdapter,
+        SafeStorageAdapter,
+        resolve_active_profile_root as _shared_resolve_active_profile_root,
         run_script_safe,
         safe_read_text,
         safe_write_text,
@@ -58,7 +71,9 @@ try:
 except ImportError:
     from ui.shared import (
         PROJECT_ROOT,
-        resolve_active_profile_root,
+        SafeProcessAdapter,
+        SafeStorageAdapter,
+        resolve_active_profile_root as _shared_resolve_active_profile_root,
         run_script_safe,
         safe_read_text,
         safe_write_text,
@@ -66,14 +81,23 @@ except ImportError:
         render_stage_token_chain,
     )
 
+if resolve_workspace_root is None:
+    def resolve_workspace_root(fallback_root: Optional[Path] = None) -> Path:  # type: ignore
+        return (fallback_root or PROJECT_ROOT).resolve()
+
+if resolve_active_profile_root is None:
+    resolve_active_profile_root = _shared_resolve_active_profile_root  # type: ignore
+
 
 class SSOTFileManager:
     """Manages file browsing, scanning, and safe I/O for SSOT metadata files."""
 
     def __init__(self, project_root: Optional[Path] = None):
-        self.project_root = (project_root or PROJECT_ROOT).resolve()
+        self.project_root = (project_root or resolve_workspace_root(_FALLBACK_ROOT)).resolve()
+        self.active_root = resolve_active_profile_root(self.project_root)
+        self.storage = SafeStorageAdapter(self.active_root)
         self.backup_mgr = (
-            WorkspaceBackupManager(self.project_root)
+            WorkspaceBackupManager(self.active_root)
             if WorkspaceBackupManager is not None
             else None
         )
@@ -93,61 +117,67 @@ class SSOTFileManager:
         categories = self.get_categories()
         target_subpath = categories.get(category_name, Path("metadata")) if category_name else Path("metadata")
 
-        target_dir = self.project_root / target_subpath
+        target_dir = self.active_root / target_subpath
         if not target_dir.exists():
             return []
 
         results: List[Path] = []
         if target_subpath == Path("metadata"):
             scan_dirs = [
-                self.project_root / "metadata" / "core",
-                self.project_root / "metadata" / "portfolio",
+                self.active_root / "metadata" / "core",
+                self.active_root / "metadata" / "portfolio",
             ]
             for s_dir in scan_dirs:
                 if s_dir.exists():
                     for p in s_dir.rglob("*.md"):
                         if p.is_file():
-                            results.append(p.relative_to(self.project_root))
+                            results.append(p.relative_to(self.active_root))
         else:
             for p in target_dir.rglob("*.md"):
                 if p.is_file():
-                    results.append(p.relative_to(self.project_root))
+                    results.append(p.relative_to(self.active_root))
 
         return sorted(results, key=lambda x: str(x))
 
     def read_content(self, rel_path: Path) -> str:
-        """Reads file content safely using safe_read_text."""
-        target = (self.project_root / rel_path) if not rel_path.is_absolute() else rel_path
-        return safe_read_text(target)
+        """Reads file content safely using SafeStorageAdapter."""
+        target = (self.active_root / rel_path) if not rel_path.is_absolute() else rel_path
+        return self.storage.read_text(target)
 
     def write_content(self, rel_path: Path, content: str, reason: str = "manual_edit") -> bool:
-        """Writes file content safely using safe_write_text after creating snapshot."""
+        """Writes file content safely using SafeStorageAdapter after creating snapshot."""
         if self.backup_mgr is not None:
             try:
                 self.backup_mgr.create_snapshot(reason=reason)
             except Exception:
                 pass
-        target = (self.project_root / rel_path) if not rel_path.is_absolute() else rel_path
-        return safe_write_text(target, content)
+        target = (self.active_root / rel_path) if not rel_path.is_absolute() else rel_path
+        return self.storage.write_text(target, content)
 
 
 class SSOTValidationController:
     """Manages SSOT integrity audits and sentinel execution."""
 
     def __init__(self, project_root: Optional[Path] = None):
-        self.project_root = (project_root or PROJECT_ROOT).resolve()
+        self.project_root = (project_root or resolve_workspace_root(_FALLBACK_ROOT)).resolve()
+        self.active_root = resolve_active_profile_root(self.project_root)
+        self.process_adapter = SafeProcessAdapter(self.project_root)
 
     def run_validation(self) -> Tuple[bool, str, str]:
         """Executes scripts/validate_ssot.py via safe process runner."""
         script_path = Path("scripts/validate_ssot.py")
-        return run_script_safe(script_path, cwd=self.project_root)
+        return self.process_adapter.run_script(
+            script_path,
+            cwd=self.project_root,
+            env_overrides={"CAREER_OS_HOME": str(self.project_root)},
+        )
 
 
 class SSOTTabController:
     """Master UI Controller coordinating End-User Visual Forms, AI Auto-Fill, and Sentinel Audits."""
 
     def __init__(self, project_root: Optional[Path] = None):
-        self.project_root = (project_root or PROJECT_ROOT).resolve()
+        self.project_root = (project_root or resolve_workspace_root(_FALLBACK_ROOT)).resolve()
         self.active_root = resolve_active_profile_root(self.project_root)
         self.file_manager = SSOTFileManager(self.active_root)
         self.validator = SSOTValidationController(self.project_root)

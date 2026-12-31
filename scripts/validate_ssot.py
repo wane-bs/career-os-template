@@ -17,7 +17,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from core.sentinels import SSOTSentinel
-from core.config import TemplateConfig, resolve_workspace_root
+from core.config import TemplateConfig, resolve_workspace_root, resolve_active_profile_root
 
 WORKSPACE_ROOT = resolve_workspace_root(SCRIPT_DIR.parent)
 
@@ -28,8 +28,10 @@ def main() -> int:
     parser.add_argument("--config", type=Path, help="Path to custom template.config.json")
     args = parser.parse_args()
 
-    config = TemplateConfig(args.config) if args.config else TemplateConfig()
-    sentinel = SSOTSentinel(WORKSPACE_ROOT, config=config)
+    ws = resolve_workspace_root(SCRIPT_DIR.parent)
+    active = resolve_active_profile_root(ws)
+    config = TemplateConfig(args.config) if args.config else TemplateConfig(ws / "template.config.json")
+    sentinel = SSOTSentinel(active, config=config)
     success = sentinel.run_audit(json_mode=args.json_errors)
 
     return 0 if success else 1

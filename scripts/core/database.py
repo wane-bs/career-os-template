@@ -33,7 +33,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple, Union
 
-from .config import TemplateConfig, WORKSPACE_DIR
+from .config import (
+    TemplateConfig,
+    normalize_slug,
+    parse_yaml_frontmatter,
+    resolve_workspace_root,
+)
 from .sentinels import AbstractSentinel
 
 try:
@@ -60,9 +65,7 @@ def _sha256_file(path: Path) -> str:
 
 
 def _sanitize_slug_value(raw: str) -> str:
-    cleaned = re.sub(r"[^a-zA-Z0-9_\-]+", "_", raw.strip().lower())
-    cleaned = re.sub(r"_+", "_", cleaned).strip("_-")
-    return cleaned[:80] or "entry"
+    return normalize_slug(raw, default="entry", max_length=80)
 
 
 # =============================================================================
@@ -93,7 +96,7 @@ class DatabaseConfigManager:
         config: Optional[TemplateConfig] = None,
         rel_db_path: Optional[str] = None,
     ):
-        self.workspace_dir: Path = (workspace_dir or WORKSPACE_DIR).resolve()
+        self.workspace_dir: Path = (workspace_dir or resolve_workspace_root()).resolve()
         self.template_config: TemplateConfig = config or TemplateConfig(
             self.workspace_dir / "template.config.json"
         )
@@ -842,7 +845,7 @@ class CareerOSDatabase:
         config: Optional[TemplateConfig] = None,
         rel_db_path: Optional[str] = None,
     ):
-        self.workspace_dir: Path = (workspace_dir or WORKSPACE_DIR).resolve()
+        self.workspace_dir: Path = (workspace_dir or resolve_workspace_root()).resolve()
         self.config: TemplateConfig = config or TemplateConfig(
             self.workspace_dir / "template.config.json"
         )
@@ -937,7 +940,7 @@ class CareerOSDatabase:
             primary_model = "gemini-2.5-flash"
             try:
                 from .llm_client import LLMConfigManager
-                primary_model = LLMConfigManager(self.project_root).get_primary_gemini_model()
+                primary_model = LLMConfigManager(self.workspace_dir).get_primary_gemini_model()
             except Exception:
                 pass
             default_models = [
@@ -1129,27 +1132,36 @@ class CareerOSDatabase:
 
     @staticmethod
     def _parse_frontmatter_and_body(content: str) -> Tuple[Dict[str, Any], str]:
-        fm_match = re.match(r"^---\s*\r?\n(.*?)\r?\n---\s*\r?\n(.*)$", content, re.DOTALL)
-        if not fm_match:
-            return {}, content
-        fm_text, body = fm_match.groups()
+        raw_meta, body = parse_yaml_frontmatter(content)
+        if not raw_meta:
+            return {}, body
         meta: Dict[str, Any] = {}
-        for line in fm_text.splitlines():
-            stripped = line.strip()
-            if not stripped or stripped.startswith("#") or ":" not in stripped:
+        for k, v in raw_meta.items():
+            key = str(k).strip()
+            if key == "bullet_pool":
                 continue
-            k, v = stripped.split(":", 1)
-            k = k.strip()
-            v = v.strip()
-            if k == "verified_numbers":
-                meta[k] = re.findall(r'["\']([^"\']+)["\']', v)
-            elif k in ("tech_stack", "technologies", "keywords"):
-                items = re.findall(r'["\']([^"\']+)["\']', v)
-                meta[k] = items if items else [x.strip() for x in v.strip("[]\"'").split(",") if x.strip()]
-            elif k == "bullet_pool":
-                continue
+            if key == "verified_numbers":
+                if isinstance(v, list):
+                    meta[key] = [str(x) for x in v if x is not None]
+                elif v is not None and str(v).strip():
+                    meta[key] = [str(v).strip()]
+                else:
+                    meta[key] = []
+            elif key in ("tech_stack", "technologies", "keywords"):
+                if isinstance(v, list):
+                    meta[key] = [str(x) for x in v if x is not None]
+                elif isinstance(v, str):
+                    meta[key] = [x.strip() for x in v.strip("[]\"'").split(",") if x.strip()]
+                elif v is not None:
+                    meta[key] = [str(v)]
+                else:
+                    meta[key] = []
+            elif isinstance(v, (dict, list)):
+                meta[key] = v
+            elif v is None:
+                meta[key] = ""
             else:
-                meta[k] = v.strip('"\'')
+                meta[key] = str(v)
         return meta, body
 
     @staticmethod
@@ -1281,8 +1293,8 @@ class CareerOSDatabase:
                                 title,
                                 digest,
                                 mtime_ns,
-                                json.dumps(verified_nums, ensure_ascii=False),
-                                json.dumps(meta, ensure_ascii=False),
+                                json.dumps(verified_nums, ensure_ascii=False, default=str),
+                                json.dumps(meta, ensure_ascii=False, default=str),
                                 now,
                                 doc_id,
                             ),
@@ -1307,8 +1319,8 @@ class CareerOSDatabase:
                                 ws_rel_path,
                                 digest,
                                 mtime_ns,
-                                json.dumps(verified_nums, ensure_ascii=False),
-                                json.dumps(meta, ensure_ascii=False),
+                                json.dumps(verified_nums, ensure_ascii=False, default=str),
+                                json.dumps(meta, ensure_ascii=False, default=str),
                                 now,
                             ),
                         )
@@ -1655,9 +1667,9 @@ class CareerOSDatabase:
                 rel_dir = self.guardrail.normalize_rel_path(target_dir.relative_to(self.workspace_dir))
                 context_text = (
                     f"---\n"
-                    f'application_id: "app_{slug}"\n'
-                    f'company: "{clean_company}"\n'
-                    f'role: "{clean_role}"\n'
+                    f"application_id: {json.dumps(f'app_{slug}', ensure_ascii=False)}\n"
+                    f"company: {json.dumps(clean_company, ensure_ascii=False)}\n"
+                    f"role: {json.dumps(clean_role, ensure_ascii=False)}\n"
                     f'status: "draft"\n'
                     f"ats_target_keywords: []\n"
                     f"---\n\n"

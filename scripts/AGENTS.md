@@ -67,7 +67,7 @@ Streamlit session state keys across the 3 tab workspaces must be strictly isolat
 ## 4. Verification Protocol for Script Changes
 
 Before committing modifications to any script or module:
-1. `python3 -m unittest discover tests/ -v`: Confirm all 105 tests pass.
+1. `python3 -m unittest discover tests/ -v`: Confirm all 175 tests pass.
 2. `python3 -m unittest tests/test_security_leakage.py -v`: Confirm zero PII, zero local paths, and zero secret leakage.
 3. `python3 launcher.py --smoke-test`: Confirm `CAREER_OS_SMOKE_TEST_OK` exit code 0.
 4. `python3 scripts/validate_ssot.py`: Confirm SSOT integrity and numerical veracity.

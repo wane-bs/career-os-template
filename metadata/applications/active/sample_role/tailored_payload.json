@@ -1,7 +1,7 @@
 {
   "target_role": "[SAMPLE_ROLE]",
   "company": "[SAMPLE_COMPANY]",
-  "professional_summary": "Results-driven [SAMPLE_ROLE] with empirical expertise in quantitative analysis, financial modeling, and automated data pipelines. Demonstrated track record in architecting analytical models, streamlining reporting latency by over 40%, and delivering audit-ready data systems.",
+  "professional_summary": "[SAMPLE_ROLE] specializing in quantitative analysis, financial modeling, and automated data pipelines. Architected analytical models, cut reporting latency by 40%, and delivered audit-ready data systems.",
   "experiences": [
     {
       "id": "exp_sample_01",

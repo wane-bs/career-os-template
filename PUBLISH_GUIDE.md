@@ -80,7 +80,7 @@ python3 scripts/compile_cv.py Harvard_Master_Resume.template.tex
 
 ## Step 5: Zero-Leakage Pre-Flight Audit & GitHub Push
 
-Before publishing your repository, execute the complete suite of deterministic sentinels and the 105-test suite to guarantee zero personal secret leakage, syntax compliance, and Harvard 1-page strictness:
+Before publishing your repository, execute the complete suite of deterministic sentinels and the 175-test suite to guarantee zero personal secret leakage, syntax compliance, and Harvard 1-page strictness:
 
 ```bash
 # 1. Run all automated sentinels
@@ -89,7 +89,7 @@ python3 scripts/validate_cv_rules.py
 python3 scripts/tailor_pipeline.py --self-test
 python3 scripts/react_update_engine.py --self-test
 
-# 2. Run full 105-test suite & security leakage sentinel
+# 2. Run full 175-test suite & security leakage sentinel
 python3 -m unittest discover tests/ -v
 python3 -m unittest tests/test_security_leakage.py -v
 
@@ -127,7 +127,7 @@ Now your GitHub Actions CI (`.github/workflows/ci.yml`) will automatically run a
 CareerOS includes an automated multi-platform release pipeline (`.github/workflows/release.yml`) triggered on any tag starting with `v*` (or manually via `workflow_dispatch`).
 
 ### What the Release Pipeline Produces:
-1. **Pre-Release Audit**: Runs all 59 unit tests, SSOT sentinels, and Gitleaks scans.
+1. **Pre-Release Audit**: Runs all 175 unit tests, SSOT sentinels, and Gitleaks scans.
 2. **Multi-Platform Build Matrix**:
    - **Windows**: Compiles `CareerOS-Setup.exe` (Inno Setup GUI installer) and `CareerOS-Windows-Portable.zip`.
    - **Linux**: Compiles `CareerOS-Linux-x64.tar.gz`.

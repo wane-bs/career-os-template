@@ -20,33 +20,66 @@ from pathlib import Path
 from typing import List, Dict, Tuple, Any, Optional, Union
 
 # Dynamic root resolution (Strict Zero-Local-Path Policy)
+_FALLBACK_ROOT: Path = Path(__file__).resolve().parent.parent.parent
+
 try:
-    from scripts.core.config import resolve_workspace_root, resolve_toolchain_binary
+    from scripts.core.config import (
+        resolve_workspace_root,
+        resolve_active_profile_root as _core_resolve_active_profile_root,
+        resolve_toolchain_binary,
+        normalize_slug,
+    )
 except ImportError:
     try:
-        from core.config import resolve_workspace_root, resolve_toolchain_binary
+        from core.config import (
+            resolve_workspace_root,
+            resolve_active_profile_root as _core_resolve_active_profile_root,
+            resolve_toolchain_binary,
+            normalize_slug,
+        )
     except ImportError:
-        def resolve_workspace_root(fallback_root: Path) -> Path:
+        def resolve_workspace_root(fallback_root: Optional[Path] = None) -> Path:
             env_home = os.environ.get("CAREER_OS_HOME", "").strip()
             if env_home:
                 return Path(env_home).resolve()
             if getattr(sys, "frozen", False):
                 return (Path.home() / "CareerOS_Workspace").resolve()
-            return fallback_root.resolve()
+            return (fallback_root or _FALLBACK_ROOT).resolve()
+
+        _core_resolve_active_profile_root = None
 
         def resolve_toolchain_binary(binary_name: str) -> Optional[str]:
             return shutil.which(binary_name)
 
-PROJECT_ROOT: Path = resolve_workspace_root(Path(__file__).resolve().parent.parent.parent)
+        def normalize_slug(raw: str, default: str = "application", max_length: int = 80) -> str:
+            text = ("" if raw is None else str(raw)).strip().lower()
+            cleaned = re.sub(r"[^a-zA-Z0-9]+", "_", text)
+            cleaned = re.sub(r"_+", "_", cleaned).strip("_-")
+            if max_length > 0:
+                cleaned = cleaned[:max_length].rstrip("_-")
+            return cleaned or default
 
 
-def resolve_active_profile_root(project_root: Optional[Path] = None) -> Path:
+PROJECT_ROOT: Path = resolve_workspace_root(_FALLBACK_ROOT)
+
+
+def _current_project_root() -> Path:
+    """Dynamically resolves the active workspace root at call time."""
+    return resolve_workspace_root(_FALLBACK_ROOT).resolve()
+
+
+def resolve_active_profile_root(
+    project_root: Optional[Path] = None,
+    workspace_root: Optional[Path] = None,
+) -> Path:
     """
     Resolves the active SSOT profile root directory.
     Returns project_root when SQLite multi-profile is uninitialized or on the default profile;
     returns (project_root / rel_root) when a custom isolated profile is active.
     """
-    base_root = (project_root or PROJECT_ROOT).resolve()
+    base_root = (project_root or workspace_root or _current_project_root()).resolve()
+    if _core_resolve_active_profile_root is not None:
+        return _core_resolve_active_profile_root(base_root)
     try:
         try:
             from scripts.core.database import CareerOSDatabase
@@ -70,7 +103,7 @@ class UIConfigManager:
     """Manages workspace paths and configuration discovery for UI modules."""
 
     def __init__(self, project_root: Optional[Path] = None):
-        self.project_root = (project_root or PROJECT_ROOT).resolve()
+        self.project_root = (project_root or _current_project_root()).resolve()
 
     def get_applications_active_dir(self) -> Path:
         """Returns the active applications directory path for the currently active profile."""
@@ -90,7 +123,7 @@ class SecurityGuardrailEvaluator:
     """Evaluates filesystem boundaries and anti-leakage constraints."""
 
     def __init__(self, project_root: Optional[Path] = None):
-        self.project_root = (project_root or PROJECT_ROOT).resolve()
+        self.project_root = (project_root or _current_project_root()).resolve()
 
     def verify_within_root(self, path: Union[str, Path]) -> Path:
         """
@@ -124,7 +157,7 @@ class SafeProcessAdapter:
         project_root: Optional[Path] = None,
         guardrail: Optional[SecurityGuardrailEvaluator] = None,
     ):
-        self.project_root = (project_root or PROJECT_ROOT).resolve()
+        self.project_root = (project_root or _current_project_root()).resolve()
         self.guardrail = guardrail or SecurityGuardrailEvaluator(self.project_root)
 
     def _run_in_process(
@@ -257,9 +290,7 @@ class SafeProcessAdapter:
     @staticmethod
     def sanitize_slug(name: str) -> str:
         """Sanitizes candidate role or company name for safe filesystem directory naming."""
-        cleaned = re.sub(r"[^a-zA-Z0-9_\-]", "_", name.strip())
-        cleaned = re.sub(r"_+", "_", cleaned).strip("_")
-        return cleaned.lower() or "application"
+        return normalize_slug(name, default="application")
 
 
 class SafeStorageAdapter:
@@ -270,7 +301,7 @@ class SafeStorageAdapter:
         project_root: Optional[Path] = None,
         guardrail: Optional[SecurityGuardrailEvaluator] = None,
     ):
-        self.project_root = (project_root or PROJECT_ROOT).resolve()
+        self.project_root = (project_root or _current_project_root()).resolve()
         self.guardrail = guardrail or SecurityGuardrailEvaluator(self.project_root)
 
     def read_text(self, path: Union[str, Path]) -> str:
@@ -337,7 +368,7 @@ class EnvironmentTelemetrySentinel:
     }
 
     def __init__(self, project_root: Optional[Path] = None):
-        self.project_root = (project_root or PROJECT_ROOT).resolve()
+        self.project_root = (project_root or _current_project_root()).resolve()
 
     def get_install_guide(self, os_name: Optional[str] = None) -> str:
         """Returns standard OS-specific installation instructions for LaTeX and Poppler (Strategy B)."""
@@ -415,17 +446,12 @@ class EnvironmentTelemetrySentinel:
         }
 
 
-# Singleton defaults wired to dynamic PROJECT_ROOT
-_default_config = UIConfigManager(PROJECT_ROOT)
-_default_guardrail = SecurityGuardrailEvaluator(PROJECT_ROOT)
-_default_process_adapter = SafeProcessAdapter(PROJECT_ROOT, _default_guardrail)
-_default_storage_adapter = SafeStorageAdapter(PROJECT_ROOT, _default_guardrail)
-_default_telemetry_sentinel = EnvironmentTelemetrySentinel(PROJECT_ROOT)
-
-
-def _verify_within_root(path: Union[str, Path]) -> Path:
+def _verify_within_root(
+    path: Union[str, Path],
+    project_root: Optional[Path] = None,
+) -> Path:
     """Convenience functional interface for anti-path-traversal check."""
-    return _default_guardrail.verify_within_root(path)
+    return SecurityGuardrailEvaluator(project_root or _current_project_root()).verify_within_root(path)
 
 
 def run_script_safe(
@@ -435,9 +461,11 @@ def run_script_safe(
     cwd: Optional[Path] = None,
     env_overrides: Optional[Dict[str, str]] = None,
     force_in_process: bool = False,
+    project_root: Optional[Path] = None,
 ) -> Tuple[bool, str, str]:
     """Safely executes a Python script via subprocess or in-process (frozen) with output capture."""
-    return _default_process_adapter.run_script(
+    adapter = SafeProcessAdapter(project_root or _current_project_root())
+    return adapter.run_script(
         script_path,
         args=args,
         timeout=timeout,
@@ -447,29 +475,33 @@ def run_script_safe(
     )
 
 
-def list_active_applications() -> List[Path]:
+def list_active_applications(project_root: Optional[Path] = None) -> List[Path]:
     """Scans and returns all active application directories in metadata/applications/active/."""
-    return _default_config.list_active_applications()
+    return UIConfigManager(project_root or _current_project_root()).list_active_applications()
 
 
-def safe_read_text(path: Union[str, Path]) -> str:
+def safe_read_text(path: Union[str, Path], project_root: Optional[Path] = None) -> str:
     """Safely reads file text with path-traversal prevention."""
-    return _default_storage_adapter.read_text(path)
+    return SafeStorageAdapter(project_root or _current_project_root()).read_text(path)
 
 
-def safe_write_text(path: Union[str, Path], content: str) -> bool:
+def safe_write_text(
+    path: Union[str, Path],
+    content: str,
+    project_root: Optional[Path] = None,
+) -> bool:
     """Safely writes file text with path-traversal prevention and automatic directory creation."""
-    return _default_storage_adapter.write_text(path, content)
+    return SafeStorageAdapter(project_root or _current_project_root()).write_text(path, content)
 
 
 def sanitize_slug(name: str) -> str:
     """Sanitizes candidate role or company name for safe filesystem directory naming."""
-    return SafeProcessAdapter.sanitize_slug(name)
+    return normalize_slug(name, default="application")
 
 
-def get_environment_telemetry() -> Dict[str, Any]:
+def get_environment_telemetry(project_root: Optional[Path] = None) -> Dict[str, Any]:
     """Collects runtime environment metrics without exposing secret values."""
-    return _default_telemetry_sentinel.inspect_telemetry()
+    return EnvironmentTelemetrySentinel(project_root or _current_project_root()).inspect_telemetry()
 
 
 def render_stage_token_chain(

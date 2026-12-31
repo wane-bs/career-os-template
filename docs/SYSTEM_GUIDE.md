@@ -381,23 +381,33 @@ sudo apt-get install -y gnome-keyring libsecret-1-0
 
 ## 11. Unit Test Suite & Pre-Release Verification
 
-CareerOS v2.1 sở hữu bộ kiểm thử tự động toàn diện gồm **59 tests** phân bổ trên 6 modules kiểm thử trong thư mục `tests/`:
+CareerOS sở hữu bộ kiểm thử tự động toàn diện gồm **175 tests** phân bổ trên **16 modules** kiểm thử trong thư mục `tests/`:
 
 ```
 tests/
 ├── __init__.py
-├── test_bootstrap_dynamics.py       # 3 tests: Dynamic token replacement & escaping
-├── test_core_architecture.py        # 24 tests: Stage JWT, SecretVault, ADK, FastMCP
-├── test_integration_pipeline.py     # 8 tests: End-to-end cryptographic pipeline & adapters
-├── test_security_leakage.py         # 5 tests: Zero-Leakage PII, path, & secret guardrails
-├── test_ui_apptest.py               # 7 tests: Streamlit AppTest simulation & resilience
-└── test_ui_smoke.py                 # 12 tests: UI module exports & widget key isolation
+├── test_backup_manager.py                # 10 tests: Snapshot backup, restore pruning & Zip-Slip
+├── test_bootstrap_dynamics.py            # 3 tests: Dynamic token replacement & escaping
+├── test_campaign_tracker_xom.py          # 9 tests: Longitudinal Campaign Tracker & Xóm analytics
+├── test_core_architecture.py             # 26 tests: Stage JWT, SecretVault, ADK, FastMCP
+├── test_cv_ocr_parser.py                 # 11 tests: CV OCR & structured parser
+├── test_database_engine.py               # 11 tests: SQLite engine, FTS5 & multi-profile isolation
+├── test_human_writing_and_coordination.py # 6 tests: HumanWritingSentinel & workflow coordination
+├── test_integration_pipeline.py          # 8 tests: End-to-end cryptographic pipeline & adapters
+├── test_pdk_skill_manager.py             # 9 tests: PDK skill validation & scaffolding
+├── test_red_team_rt01_to_rt16.py         # 19 tests: Red Team RT-01..RT-16 regression gates
+├── test_security_leakage.py              # 5 tests: Zero-Leakage PII, path, & secret guardrails
+├── test_ssot_autofill.py                 # 11 tests: SSOT normalizer & autofill
+├── test_system_optimization.py           # 6 tests: Lazy imports, CRLF resilience & updater safety
+├── test_ui_apptest.py                    # 7 tests: Streamlit AppTest simulation & resilience
+├── test_ui_smoke.py                      # 12 tests: UI module exports & widget key isolation
+└── test_updater.py                       # 22 tests: Cross-platform auto-updater verification
 ```
 
 ### 11.1 Các Lệnh Kiểm Thử Tiêu Chuẩn
 
 ```bash
-# 1. Thực thi toàn bộ 59 tests trong kho lưu trữ
+# 1. Thực thi toàn bộ 175 tests trong kho lưu trữ
 python3 -m unittest discover tests/ -v
 
 # 2. Thực thi kiểm định an ninh và Zero-Leakage

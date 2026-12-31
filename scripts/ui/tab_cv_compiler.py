@@ -12,6 +12,7 @@ import re
 import json
 import uuid
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import Optional, Dict, Tuple, Any, List
@@ -39,18 +40,52 @@ except ImportError:
         AIMode = None  # type: ignore
         CareerOSDatabase = None  # type: ignore
 
+_FALLBACK_ROOT: Path = Path(__file__).resolve().parent.parent.parent
+_CANONICAL_LEVEL_GROUPS: List[str] = [
+    "intern",
+    "fresher",
+    "junior",
+    "middle",
+    "senior",
+    "lead",
+    "manager",
+    "director",
+    "fullstack",
+]
+
 try:
-    from scripts.core.config import resolve_toolchain_binary
+    from scripts.core.config import (
+        resolve_toolchain_binary,
+        resolve_workspace_root,
+        resolve_active_profile_root,
+        parse_yaml_frontmatter,
+        normalize_slug,
+    )
 except ImportError:
     try:
-        from core.config import resolve_toolchain_binary
+        from core.config import (
+            resolve_toolchain_binary,
+            resolve_workspace_root,
+            resolve_active_profile_root,
+            parse_yaml_frontmatter,
+            normalize_slug,
+        )
     except ImportError:
         def resolve_toolchain_binary(binary_name: str) -> Optional[str]:
             return shutil.which(binary_name)
 
+        resolve_workspace_root = None  # type: ignore
+        resolve_active_profile_root = None  # type: ignore
+        parse_yaml_frontmatter = None  # type: ignore
+        normalize_slug = None  # type: ignore
+
 try:
     from scripts.ui.shared import (
         PROJECT_ROOT,
+        UIConfigManager,
+        SafeStorageAdapter,
+        SafeProcessAdapter,
+        resolve_active_profile_root as _shared_resolve_active_profile_root,
         run_script_safe,
         list_active_applications,
         safe_read_text,
@@ -62,6 +97,10 @@ try:
 except ImportError:
     from ui.shared import (
         PROJECT_ROOT,
+        UIConfigManager,
+        SafeStorageAdapter,
+        SafeProcessAdapter,
+        resolve_active_profile_root as _shared_resolve_active_profile_root,
         run_script_safe,
         list_active_applications,
         safe_read_text,
@@ -70,6 +109,13 @@ except ImportError:
         get_environment_telemetry,
         render_stage_token_chain,
     )
+
+if resolve_workspace_root is None:
+    def resolve_workspace_root(fallback_root: Optional[Path] = None) -> Path:  # type: ignore
+        return (fallback_root or PROJECT_ROOT).resolve()
+
+if resolve_active_profile_root is None:
+    resolve_active_profile_root = _shared_resolve_active_profile_root  # type: ignore
 
 
 class CVCompilerTabController:
@@ -80,7 +126,11 @@ class CVCompilerTabController:
     """
 
     def __init__(self, project_root: Optional[Path] = None):
-        self.project_root = (project_root or PROJECT_ROOT).resolve()
+        self.project_root = (project_root or resolve_workspace_root(_FALLBACK_ROOT)).resolve()
+        self.active_root = resolve_active_profile_root(self.project_root)
+        self.ui_config = UIConfigManager(self.project_root)
+        self.storage = SafeStorageAdapter(self.project_root)
+        self.process = SafeProcessAdapter(self.project_root)
         self.vault = CompliantSecretVault() if CompliantSecretVault is not None else None
         self.token_mgr = (
             StageTokenManager(vault=self.vault) if StageTokenManager is not None else None
@@ -110,16 +160,28 @@ class CVCompilerTabController:
 
         if context_file.exists():
             try:
-                content = safe_read_text(context_file)
-                c_match = re.search(r"^company:\s*[\"']?([^\"'\n]+)[\"']?", content, re.MULTILINE)
-                r_match = re.search(r"^role:\s*[\"']?([^\"'\n]+)[\"']?", content, re.MULTILINE)
-                s_match = re.search(r"^status:\s*[\"']?([^\"'\n]+)[\"']?", content, re.MULTILINE)
-                if c_match and not c_match.group(1).strip().startswith("["):
-                    company = c_match.group(1).strip()
-                if r_match and not r_match.group(1).strip().startswith("["):
-                    role = r_match.group(1).strip()
-                if s_match:
-                    status = s_match.group(1).strip()
+                content = self.storage.read_text(context_file)
+                if parse_yaml_frontmatter is not None:
+                    meta, _ = parse_yaml_frontmatter(content)
+                    raw_c = str(meta.get("company") or "").strip()
+                    raw_r = str(meta.get("role") or "").strip()
+                    raw_s = str(meta.get("status") or "").strip()
+                    if raw_c and not raw_c.startswith("["):
+                        company = raw_c
+                    if raw_r and not raw_r.startswith("["):
+                        role = raw_r
+                    if raw_s:
+                        status = raw_s
+                else:
+                    c_match = re.search(r"^company:\s*[\"']?([^\"'\n]+)[\"']?", content, re.MULTILINE)
+                    r_match = re.search(r"^role:\s*[\"']?([^\"'\n]+)[\"']?", content, re.MULTILINE)
+                    s_match = re.search(r"^status:\s*[\"']?([^\"'\n]+)[\"']?", content, re.MULTILINE)
+                    if c_match and not c_match.group(1).strip().startswith("["):
+                        company = c_match.group(1).strip()
+                    if r_match and not r_match.group(1).strip().startswith("["):
+                        role = r_match.group(1).strip()
+                    if s_match:
+                        status = s_match.group(1).strip()
             except Exception:
                 pass
 
@@ -144,7 +206,7 @@ class CVCompilerTabController:
     def create_new_application(self, company: str, role: str) -> Tuple[bool, str, Optional[Path]]:
         """
         Scaffolds a new active application directory in metadata/applications/active/<slug>/.
-        Writes initial context.md and jd.md via safe_write_text.
+        Writes initial context.md and jd.md via SafeStorageAdapter.
         """
         clean_company = company.strip()
         clean_role = role.strip()
@@ -163,14 +225,18 @@ class CVCompilerTabController:
                 return False, f"Không thể tạo hồ sơ qua SQLite: {exc}", None
 
         slug = sanitize_slug(f"{clean_company}_{clean_role}")
-        app_dir = self.project_root / "metadata" / "applications" / "active" / slug
+        app_dir = self.active_root / "metadata" / "applications" / "active" / slug
         if app_dir.exists():
             return True, f"Thư mục ứng tuyển '{slug}' đã tồn tại, tự động chuyển đến hồ sơ.", app_dir
 
+        app_id_json = json.dumps(f"app_{slug}", ensure_ascii=False)
+        company_json = json.dumps(clean_company, ensure_ascii=False)
+        role_json = json.dumps(clean_role, ensure_ascii=False)
+
         context_content = f"""---
-application_id: "app_{slug}"
-company: "{clean_company}"
-role: "{clean_role}"
+application_id: {app_id_json}
+company: {company_json}
+role: {role_json}
 status: "draft"
 ats_target_keywords: []
 ---
@@ -195,8 +261,8 @@ ats_target_keywords: []
         jd_content = f"# JOB DESCRIPTION: {clean_company} — {clean_role}\n\n(Dán nội dung Job Description chi tiết tại đây)\n"
 
         try:
-            safe_write_text(app_dir / "context.md", context_content)
-            safe_write_text(app_dir / "jd.md", jd_content)
+            self.storage.write_text(app_dir / "context.md", context_content)
+            self.storage.write_text(app_dir / "jd.md", jd_content)
             return True, f"Đã khởi tạo thành công hồ sơ ứng tuyển: {slug}", app_dir
         except Exception as e:
             return False, f"Không thể tạo hồ sơ: {str(e)}", None
@@ -213,7 +279,13 @@ ats_target_keywords: []
             "--role", role,
             "--skip-compile",
         ]
-        return run_script_safe(script_path, args=args, timeout=120)
+        return self.process.run_script(
+            script_path,
+            args=args,
+            timeout=120,
+            cwd=self.project_root,
+            env_overrides={"CAREER_OS_HOME": str(self.project_root)},
+        )
 
     def run_validate_step(self) -> Tuple[bool, str, str]:
         """
@@ -221,20 +293,35 @@ ats_target_keywords: []
         Returns: (success: bool, stdout: str, stderr: str)
         """
         script_path = self.project_root / "scripts" / "validate_cv_rules.py"
-        return run_script_safe(script_path, args=[], timeout=60)
+        return self.process.run_script(
+            script_path,
+            args=[],
+            timeout=60,
+            cwd=self.project_root,
+            env_overrides={"CAREER_OS_HOME": str(self.project_root)},
+        )
 
     def run_compile_step(self, app_dir: Path, slug: str) -> Tuple[bool, str, str, Optional[Path]]:
         """
         Executes Step 3: compile_cv.py to compile Harvard 1-Page PDF.
-        Performs pre-flight LaTeX compiler verification.
+        Performs pre-flight LaTeX compiler verification and cleans stale/failed PDFs.
         Returns: (success: bool, stdout: str, stderr: str, pdf_path: Optional[Path])
         """
+        output_stem = f"{slug}_Resume"
+        expected_pdf = self.project_root / "dist" / "pdf" / f"{output_stem}.pdf"
+        expected_pdf.unlink(missing_ok=True)
+
+        def _set_compile_status(status_val: str) -> None:
+            if st is not None:
+                st.session_state[f"cv_compile_status_{slug}"] = status_val
+
         # Pre-flight LaTeX compiler check
         has_latex = (
             resolve_toolchain_binary("pdflatex") is not None
             or resolve_toolchain_binary("xelatex") is not None
         )
         if not has_latex:
+            _set_compile_status("failed")
             msg = (
                 "Trình biên dịch LaTeX (pdflatex hoặc xelatex) chưa được cài đặt trên hệ thống. "
                 "Vui lòng cài đặt TeX Live / MiKTeX / BasicTeX cùng Poppler (xem hướng dẫn Strategy B ở sidebar) để biên dịch PDF."
@@ -245,28 +332,36 @@ ats_target_keywords: []
         payload_path = app_dir / "tailored_payload.json"
         if not payload_path.exists():
             # Fallback to slug-based directory if app_dir differs
-            alt_path = self.project_root / "metadata" / "applications" / "active" / slug / "tailored_payload.json"
+            alt_path = self.active_root / "metadata" / "applications" / "active" / slug / "tailored_payload.json"
             if alt_path.exists():
                 payload_path = alt_path
             else:
+                _set_compile_status("failed")
                 msg = (
                     f"Không tìm thấy 'tailored_payload.json' tại {app_dir.name}/. "
                     "Vui lòng thực hiện Bước 1 (Tailor CV) trước để tạo payload dữ liệu."
                 )
                 return False, "", msg, None
 
-        output_stem = f"{slug}_Resume"
         script_path = self.project_root / "scripts" / "compile_cv.py"
         args = [
             "--payload", str(payload_path),
             "--output-name", output_stem,
         ]
-        ok, stdout, stderr = run_script_safe(script_path, args=args, timeout=120)
+        ok, stdout, stderr = self.process.run_script(
+            script_path,
+            args=args,
+            timeout=120,
+            cwd=self.project_root,
+            env_overrides={"CAREER_OS_HOME": str(self.project_root)},
+        )
 
-        expected_pdf = self.project_root / "dist" / "pdf" / f"{output_stem}.pdf"
         if ok and expected_pdf.exists():
+            _set_compile_status("ok")
             return True, stdout, stderr, expected_pdf
 
+        expected_pdf.unlink(missing_ok=True)
+        _set_compile_status("failed")
         err_msg = stderr or "Biên dịch LaTeX không tạo ra file PDF đầu ra hợp lệ."
         return False, stdout, err_msg, None
 
@@ -287,7 +382,7 @@ ats_target_keywords: []
             horizontal=True,
         )
 
-        active_apps = list_active_applications()
+        active_apps = self.ui_config.list_active_applications()
 
         if mode == "Chọn hồ sơ có sẵn":
             if not active_apps:
@@ -351,12 +446,12 @@ ats_target_keywords: []
         initial_content = ""
         if jd_file.exists():
             try:
-                initial_content = safe_read_text(jd_file)
+                initial_content = self.storage.read_text(jd_file)
             except Exception:
                 pass
         elif (app_dir / "context.template.md").exists():
             try:
-                initial_content = safe_read_text(app_dir / "context.template.md")
+                initial_content = self.storage.read_text(app_dir / "context.template.md")
             except Exception:
                 pass
 
@@ -374,7 +469,7 @@ ats_target_keywords: []
         col_save, _ = st.columns([1, 3])
         if col_save.button("💾 Lưu nội dung JD", key="cv_save_jd_btn"):
             try:
-                safe_write_text(jd_file, jd_text)
+                self.storage.write_text(jd_file, jd_text)
                 st.success(f"✅ Đã lưu JD vào `{jd_file.name}` thành công!")
             except Exception as e:
                 st.error(f"Lỗi khi lưu JD: {str(e)}")
@@ -397,7 +492,7 @@ ats_target_keywords: []
 
         st.subheader("⚙️ Pipeline Biên dịch CV 3 Bước")
 
-        telemetry = get_environment_telemetry()
+        telemetry = get_environment_telemetry(self.project_root)
         has_latex = (
             telemetry.get("has_pdflatex")
             or telemetry.get("has_xelatex")
@@ -440,14 +535,14 @@ ats_target_keywords: []
             col_bridge_btn1, col_bridge_btn2 = st.columns(2)
             with col_bridge_btn1:
                 if st.button("📋 1. Copy Signed Payload (Stage S0)", key="cv_bridge_gen_payload_btn", use_container_width=True):
-                    if not jd_file.exists() or not safe_read_text(jd_file).strip():
+                    if not jd_file.exists() or not self.storage.read_text(jd_file).strip():
                         if jd_text.strip():
-                            safe_write_text(jd_file, jd_text)
+                            self.storage.write_text(jd_file, jd_text)
                         else:
                             st.error("Vui lòng nhập và lưu Job Description (JD) trước khi tạo payload.")
 
                     if jd_file.exists() and self.gateway is not None:
-                        cur_jd = safe_read_text(jd_file)
+                        cur_jd = self.storage.read_text(jd_file)
                         run_id = str(uuid.uuid4())
                         pkg = self.gateway.generate_bridge_package(run_id=run_id, job_description=cur_jd)
                         st.session_state[bridge_pkg_key] = pkg
@@ -525,7 +620,7 @@ ats_target_keywords: []
                                 s2_jti = s2_claims.get("jti")
 
                                 # Save tailored payload safely to app_dir
-                                safe_write_text(app_dir / "tailored_payload.json", bridge_json_input.strip())
+                                self.storage.write_text(app_dir / "tailored_payload.json", bridge_json_input.strip())
 
                                 # 3. Advance to S3 Compilation
                                 bridge_status.update(label="S2 Audit thành công! Đang biên dịch Harvard 1-Page PDF (S3)...")
@@ -571,9 +666,9 @@ ats_target_keywords: []
         if run_complete:
             with st.status("Đang thực thi pipeline biên dịch CV...", expanded=True) as status:
                 # Pre-check JD file
-                if not jd_file.exists() or not safe_read_text(jd_file).strip():
+                if not jd_file.exists() or not self.storage.read_text(jd_file).strip():
                     if jd_text.strip():
-                        safe_write_text(jd_file, jd_text)
+                        self.storage.write_text(jd_file, jd_text)
                     else:
                         status.update(label="Lỗi: Chưa có nội dung JD", state="error", expanded=True)
                         st.error("Vui lòng nhập và lưu Job Description (JD) trước khi chạy pipeline.")
@@ -665,9 +760,9 @@ ats_target_keywords: []
 
         # Individual Step 1: Tailor
         elif run_s1:
-            if not jd_file.exists() or not safe_read_text(jd_file).strip():
+            if not jd_file.exists() or not self.storage.read_text(jd_file).strip():
                 if jd_text.strip():
-                    safe_write_text(jd_file, jd_text)
+                    self.storage.write_text(jd_file, jd_text)
                 else:
                     st.error("Vui lòng nhập và lưu Job Description (JD) trước khi chạy.")
                     return
@@ -741,6 +836,7 @@ ats_target_keywords: []
     def render_pdf_delivery(self, slug: str) -> None:
         """
         Renders download button and artifact metadata for the compiled single-page PDF.
+        Refuses delivery and unlinks invalid/stale/multi-page artifacts.
         """
         if st is None:
             return
@@ -748,11 +844,49 @@ ats_target_keywords: []
         output_name = f"{slug}_Resume.pdf"
         pdf_path = self.project_root / "dist" / "pdf" / output_name
 
+        if st.session_state.get(f"cv_compile_status_{slug}") == "failed":
+            pdf_path.unlink(missing_ok=True)
+            st.error("❌ Biên dịch PDF lần gần nhất thất bại. Không thể cung cấp tệp tải xuống.")
+            return
+
         if pdf_path.exists():
-            st.markdown("---")
-            st.subheader("📄 Tải xuống CV đã biên dịch (Harvard 1-Page PDF)")
             try:
                 pdf_bytes = pdf_path.read_bytes()
+                if not pdf_bytes or not pdf_bytes.startswith(b"%PDF-"):
+                    pdf_path.unlink(missing_ok=True)
+                    st.error("❌ Tệp PDF không hợp lệ hoặc bị hỏng (%PDF- header missing). Đã xóa tệp lỗi.")
+                    return
+
+                pdfinfo_bin = resolve_toolchain_binary("pdfinfo")
+                if pdfinfo_bin:
+                    res = subprocess.run(
+                        [pdfinfo_bin, str(pdf_path)],
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE,
+                        stdin=subprocess.DEVNULL,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                        timeout=30,
+                    )
+                    pages = -1
+                    for line in res.stdout.splitlines():
+                        if line.startswith("Pages:"):
+                            try:
+                                pages = int(line.split(":", 1)[1].strip())
+                            except ValueError:
+                                pages = -1
+                            break
+                    if res.returncode != 0 or pages != 1:
+                        pdf_path.unlink(missing_ok=True)
+                        st.error(
+                            f"❌ Tệp PDF vi phạm chuẩn Harvard 1 Trang (Pages={pages}). "
+                            "Đã hủy tệp PDF vượt trang để tránh nộp nhầm."
+                        )
+                        return
+
+                st.markdown("---")
+                st.subheader("📄 Tải xuống CV đã biên dịch (Harvard 1-Page PDF)")
                 size_kb = len(pdf_bytes) // 1024
                 rel_path = pdf_path.relative_to(self.project_root)
 
@@ -802,7 +936,7 @@ ats_target_keywords: []
                 except Exception as exc:
                     st.error(f"❌ Chuyển trạng thái thất bại: {exc}")
 
-            archived_dir = self.project_root / "metadata" / "applications" / "archived"
+            archived_dir = self.active_root / "metadata" / "applications" / "archived"
             archived_apps = (
                 sorted([p.name for p in archived_dir.iterdir() if p.is_dir() and not p.name.startswith(".")])
                 if archived_dir.exists()
@@ -874,9 +1008,20 @@ ats_target_keywords: []
                 ],
                 key=f"cv_xom_status_select_{app_dir.name}",
             )
+            level_options = list(_CANONICAL_LEVEL_GROUPS)
+            try:
+                try:
+                    from scripts.core.campaign_tracker import CampaignConfigManager
+                except ImportError:
+                    from core.campaign_tracker import CampaignConfigManager
+                loaded_levels = CampaignConfigManager(self.project_root).vocab.get("level_groups")
+                if isinstance(loaded_levels, list) and loaded_levels:
+                    level_options = list(loaded_levels)
+            except Exception:
+                pass
             c_level = col_b.selectbox(
                 "Cấp bậc:",
-                options=["intern", "fresher", "junior", "middle", "senior", "lead", "manager", "director", "fullstack"],
+                options=level_options,
                 key=f"cv_xom_level_select_{app_dir.name}",
             )
             c_mode = col_c.selectbox(

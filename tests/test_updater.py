@@ -455,7 +455,10 @@ class TestDevModeAndExecutionGuardrails(unittest.TestCase):
                 self.assertIn("kill -9", script_content)
                 self.assertIn("rm -rf", script_content)
                 Path(script_path).unlink(missing_ok=True)
-                for stage_match in re.findall(r'rm -rf "([^"]*careeros_stage_[^"]*)"', script_content):
+                for _, stage_match in re.findall(
+                    r"""rm -rf (["']?)([^"'\s]*careeros_stage_[^"'\s]*)\1""",
+                    script_content,
+                ):
                     shutil.rmtree(stage_match, ignore_errors=True)
 
 

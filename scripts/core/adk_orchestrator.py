@@ -10,6 +10,7 @@ Binds Google ADK (LlmAgent, LoopAgent, FunctionTool) to CareerOS Core Engines:
 """
 
 import os
+import re
 import sys
 import json
 import uuid
@@ -49,7 +50,7 @@ def _load_adk_classes() -> Tuple[Any, Any, Any]:
         ADK_AVAILABLE = False
         return None, None, None
 
-from .config import TemplateConfig, WORKSPACE_DIR, ensure_workspace
+from .config import TemplateConfig, WORKSPACE_DIR, ensure_workspace, resolve_workspace_root
 from .secret_vault import CompliantSecretVault
 from .stage_token import StageTokenManager
 from .sentinels import SSOTSentinel, CVRulesSentinel
@@ -94,9 +95,25 @@ class CoreToolRegistry:
         config: Optional[TemplateConfig] = None,
         token_mgr: Optional[StageTokenManager] = None,
     ):
-        self.workspace_dir = (workspace_dir or WORKSPACE_DIR).resolve()
+        self.workspace_dir = (workspace_dir or resolve_workspace_root()).resolve()
         self.config = config or TemplateConfig(self.workspace_dir / "template.config.json")
         self.token_mgr = token_mgr or StageTokenManager()
+
+    def _verify_within_workspace(self, raw_path: Union[str, Path], require_tex: bool = False) -> Path:
+        """Confine path strictly within self.workspace_dir and optionally require .tex suffix."""
+        candidate = Path(raw_path)
+        resolved = candidate.resolve() if candidate.is_absolute() else (self.workspace_dir / candidate).resolve()
+        try:
+            resolved.relative_to(self.workspace_dir)
+        except ValueError:
+            raise ValueError(
+                f"Security Guardrail: Path traversal detected. Target path '{raw_path}' escapes workspace '{self.workspace_dir}'."
+            )
+        if require_tex and resolved.suffix.lower() != ".tex":
+            raise ValueError(
+                f"Security Guardrail: Target file '{raw_path}' must have a .tex extension."
+            )
+        return resolved
 
     def validate_ssot(self, json_errors: bool = False, stage_token: Optional[str] = None) -> Dict[str, Any]:
         """Validates Single Source of Truth integrity across all portfolio markdown files."""
@@ -126,13 +143,12 @@ class CoreToolRegistry:
             raw_payload = (
                 json.loads(payload_data) if isinstance(payload_data, str) else payload_data
             )
-            tmpl = (
-                Path(template_path)
-                if template_path
-                else self.workspace_dir / "cv" / "Harvard_Master_Resume.tex"
-            )
-            if not tmpl.exists():
-                tmpl = self.workspace_dir / "cv" / "Harvard_Master_Resume.template.tex"
+            if template_path:
+                tmpl = self._verify_within_workspace(template_path, require_tex=True)
+            else:
+                tmpl = self.workspace_dir / "cv" / "Harvard_Master_Resume.tex"
+                if not tmpl.exists():
+                    tmpl = self.workspace_dir / "cv" / "Harvard_Master_Resume.template.tex"
 
             success, rendered_tex, errors = engine.tailor_latex_template(tmpl, raw_payload)
             return {
@@ -171,20 +187,43 @@ class CoreToolRegistry:
             sys.path.insert(0, scripts_str)
         try:
             import compile_cv as compiler
-            target = (
-                Path(tex_path).resolve()
-                if tex_path
-                else self.workspace_dir / "cv" / "Harvard_Master_Resume.tex"
-            )
-            if not target.exists():
-                target = self.workspace_dir / "cv" / "Harvard_Master_Resume.template.tex"
+            if tex_path:
+                target = self._verify_within_workspace(tex_path, require_tex=True)
+            else:
+                target = self.workspace_dir / "cv" / "Harvard_Master_Resume.tex"
+                if not target.exists():
+                    target = self.workspace_dir / "cv" / "Harvard_Master_Resume.template.tex"
 
-            success = compiler.compile_tex_file(target, output_stem=output_stem)
-            pdf_path = self.workspace_dir / "dist" / "pdf" / f"{output_stem or target.stem}.pdf"
+            safe_stem: Optional[str] = None
+            if output_stem is not None:
+                if hasattr(compiler, "sanitize_output_stem"):
+                    safe_stem = compiler.sanitize_output_stem(output_stem)
+                else:
+                    if any(bad in output_stem for bad in ("..", "/", "\\", ":", "\x00")):
+                        raise ValueError("Security Guardrail: Invalid output stem / path traversal detected.")
+                    safe_stem = re.sub(r"[^a-zA-Z0-9_-]+", "_", output_stem.strip()).strip("_-") or "cv_output"
+
+            try:
+                success = compiler.compile_tex_file(
+                    target,
+                    output_stem=safe_stem,
+                    workspace_root=self.workspace_dir,
+                )
+            except TypeError as te:
+                if "workspace_root" not in str(te):
+                    raise
+                success = compiler.compile_tex_file(target, output_stem=safe_stem)
+
+            expected_stem = safe_stem or (
+                compiler.sanitize_output_stem(target.stem)
+                if hasattr(compiler, "sanitize_output_stem")
+                else target.stem
+            )
+            pdf_path = self.workspace_dir / "dist" / "pdf" / f"{expected_stem}.pdf"
             return {
                 "tool": "compile_cv",
                 "success": bool(success),
-                "pdf_path": str(pdf_path) if pdf_path.exists() else None,
+                "pdf_path": str(pdf_path) if (success and pdf_path.exists()) else None,
             }
         except Exception as e:
             return {
@@ -271,6 +310,9 @@ class ADKLifecycleCallbacks:
         if tool_name not in self.STAGE_TRANSITIONS:
             return None
 
+        if not isinstance(tool_response, dict) or not tool_response.get("success"):
+            return tool_response
+
         _, next_stage = self.STAGE_TRANSITIONS[tool_name]
         run_id = getattr(context, "run_id", str(uuid.uuid4()))
         prev_token = args.get("stage_token")
@@ -336,7 +378,7 @@ class AIProviderGateway:
         self.mode = mode
         self.vault = vault or CompliantSecretVault()
         self.token_mgr = token_mgr or StageTokenManager(vault=self.vault)
-        self.workspace_dir = (workspace_dir or WORKSPACE_DIR).resolve()
+        self.workspace_dir = (workspace_dir or resolve_workspace_root()).resolve()
         self.registry = CoreToolRegistry(
             workspace_dir=self.workspace_dir,
             token_mgr=self.token_mgr,
