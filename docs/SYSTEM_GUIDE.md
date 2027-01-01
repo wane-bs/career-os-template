@@ -1,5 +1,24 @@
-# OPERATING MANUAL & TROUBLESHOOTING GUIDE
+# OPERATING MANUAL & TROUBLESHOOTING GUIDE (v2.2.3)
 <!-- Detailed Operational Workflows & Page Overflow Guide -->
+
+> 🌐 **Language**: **English** | [Tiếng Việt](vi/SYSTEM_GUIDE.md)
+> **Navigation**: [← Docs Hub](README.md) • [Project README](../README.md) • [PDK Developer Guide](PDK_DEVELOPER_GUIDE.md) • [v2.2 Release Notes](RELEASE_NOTES_v2.2.md) • [Master Rules](../RULE.template.md)
+
+## 📑 Table of Contents
+1. [Career Tracking & Roadmap Evaluation Loop (LIA Framework)](#1-career-tracking--roadmap-evaluation-loop-lia-framework)
+2. [JD Decoding & CV Tailoring Loop (4-Part Matrix)](#2-jd-decoding--cv-tailoring-loop-4-part-matrix)
+3. [Harvard 1-Page Resume Geometry & Overflow Guide](#3-harvard-1-page-resume-geometry--overflow-guide)
+4. [DSPy ReAct Interaction & Canned Responses Guide](#4-dspy-react-interaction--canned-responses-guide-architecture-v20)
+5. [One-Click Web JD Extraction & Automated Compilation Pipeline](#5-one-click-web-jd-extraction--automated-compilation-pipeline-one_click_tailorpy)
+6. [Unified Launcher Operational Modes & Commands (5 Modes)](#6-unified-launcher-operational-modes--commands-launcherpy)
+7. [Standalone Binary Execution & Workspace Management](#7-standalone-binary-execution--workspace-management)
+8. [FastMCP Server Operational Guide & Desktop Client Config](#8-fastmcp-server-operational-guide--desktop-client-config)
+9. [Zero-API Prompt Bridge & Gemini Web Import Code Protocol](#9-zero-api-prompt-bridge-workflow--stage-token-transitions)
+10. [Compliant Secret Vault & Keyring Troubleshooting](#10-compliant-secret-vault--keyring-troubleshooting)
+11. [Unit Test Suite & Pre-Release Verification (175 Tests)](#11-unit-test-suite--pre-release-verification)
+12. [Multi-JD Campaign Analytics (Theme Xóm Engine)](#12-multi-jd-campaign-analytics--longitudinal-profile-revisions-theme-xóm-engine)
+
+---
 
 ## 1. Career Tracking & Roadmap Evaluation Loop (LIA Framework)
 
@@ -46,33 +65,33 @@ When content spills onto Page 2:
 
 ## 4. DSPy ReAct Interaction & Canned Responses Guide (Architecture v2.0)
 
-### 4.1 Bảng Tra Cứu Nhanh Mã Phản Hồi Tự Động (Canned Responses)
-Khi cập nhật thông tin qua ReAct Engine (`scripts/react_update_engine.py`), các mẫu phản hồi được phát ra theo bảng mã sau:
+### 4.1 Quick Lookup for Standardized Canned Responses
+When updating candidate records through the ReAct Engine (`scripts/react_update_engine.py`), confirmations are emitted using these protocol codes:
 
-| Mã Giao Thức (Code) | Loại Dữ Liệu | Thư Mục Đích | Sentinel Kiểm Định |
+| Protocol Code | Data Category | Target Directory | Verification Sentinel |
 | :--- | :--- | :--- | :--- |
-| **`CANNED_EXP_CONFIRMATION`** | Kinh nghiệm làm việc mới | `metadata/portfolio/experiences/` | `scripts/validate_ssot.py` |
-| **`CANNED_PROJ_CONFIRMATION`** | Dự án kỹ thuật / mã nguồn | `metadata/portfolio/projects/` | `scripts/validate_cv_rules.py` |
-| **`CANNED_CRED_CONFIRMATION`** | Chứng chỉ / bằng cấp | `metadata/portfolio/credentials/` | `scripts/validate_ssot.py` |
-| **`CANNED_CORE_CONFIRMATION`** | Điểm GPA / Học vị / Liên hệ | `metadata/core/` | `scripts/validate_ssot.py` (2-way sync) |
-| **`CANNED_ROADMAP_LIA_CONFIRMATION`** | Benchmark 5 trục LIA & OKRs | `metadata/career_roadmap/` | Git Tagging Sentinel |
+| **`CANNED_EXP_CONFIRMATION`** | New work experience | `metadata/portfolio/experiences/` | `scripts/validate_ssot.py` |
+| **`CANNED_PROJ_CONFIRMATION`** | Technical / code project | `metadata/portfolio/projects/` | `scripts/validate_cv_rules.py` |
+| **`CANNED_CRED_CONFIRMATION`** | Certification / degree | `metadata/portfolio/credentials/` | `scripts/validate_ssot.py` |
+| **`CANNED_CORE_CONFIRMATION`** | GPA / Degree / Contact info | `metadata/core/` | `scripts/validate_ssot.py` (2-way sync) |
+| **`CANNED_ROADMAP_LIA_CONFIRMATION`** | 5-axis LIA benchmark & OKRs | `metadata/career_roadmap/` | Git Tagging Sentinel |
 
-### 4.2 Xử Lý Các Mã Lỗi Thường Gặp Của ReAct Evaluator
-- **`ERR_HALLUCINATED_NUMERIC`**: Xuất hiện khi một bullet point trong `tailored_payload.json` chứa con số chưa được khai báo trong `verified_numbers` của tệp YAML gốc.
-  - *Cách khắc phục*: Bổ sung con số đó vào danh sách `verified_numbers` trong YAML Frontmatter của entity tương ứng, hoặc sửa lại bullet point để khớp với dữ liệu đã chứng thực.
-- **`ERR_RULE_OVERLENGTH`**: Một bullet point vượt quá ngưỡng 160 ký tự.
-  - *Cách khắc phục*: Rút gọn bớt từ đệm, giữ cấu trúc `[Động từ hành động mạnh] + [Nhiệm vụ] + [Kết quả định lượng]`.
-- **`ERR_SSOT_MISSING_ENTITY`**: ID thực thể được chọn không tồn tại trong `metadata/portfolio/`.
-  - *Cách khắc phục*: Kiểm tra lại mã `id` trong Frontmatter của tệp markdown trong `metadata/portfolio/`.
+### 4.2 Resolving Common ReAct Evaluator Error Codes
+- **`ERR_HALLUCINATED_NUMERIC`**: Raised when a bullet in `tailored_payload.json` contains a number not registered in the entity's YAML `verified_numbers`.
+  - *Remediation*: Add the verified number to `verified_numbers` in the entity's YAML Frontmatter, or revise the bullet to match verified evidence.
+- **`ERR_RULE_OVERLENGTH`**: Raised when a bullet exceeds the 160-character limit.
+  - *Remediation*: Remove filler words and keep the `[Strong Action Verb] + [Task] + [Quantified Result]` structure.
+- **`ERR_SSOT_MISSING_ENTITY`**: Raised when a referenced entity ID does not exist under `metadata/portfolio/`.
+  - *Remediation*: Verify the `id` field in the corresponding portfolio Markdown frontmatter.
 
 ---
 
 ## 5. One-Click Web JD Extraction & Automated Compilation Pipeline (`one_click_tailor.py`)
 
-### 5.1 Kiến Trúc Luồng Bóc Tách Tự Động
-Lấy cảm hứng từ cơ chế của [`markdownload`](https://github.com/deathau/markdownload), CareerOS cung cấp công cụ tự hành tất định kết nối toàn bộ 4 giai đoạn ứng tuyển trong **1 thao tác duy nhất**:
+### 5.1 Automated Extraction Pipeline
+Inspired by [`markdownload`](https://github.com/deathau/markdownload)'s clean DOM extraction, CareerOS connects all four application stages in a **single deterministic command**:
 
-```
+```text
 Job URL / HTML  ──>  WebToMarkdownExtractor  ──>  jd.md (Clean Markdown)
                              │
                              ▼
@@ -85,27 +104,27 @@ Job URL / HTML  ──>  WebToMarkdownExtractor  ──>  jd.md (Clean Markdown)
                      compile_cv.py           ──>  dist/pdf/*.pdf (1-Page Certified)
 ```
 
-### 5.2 Bảng Tra Cứu Tham Số Dòng Lệnh (CLI Options)
+### 5.2 CLI Options Reference
 
-| Tham Số | Kiểu Dữ Liệu | Mặc Định | Mô Tả Chức Năng |
+| Flag | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `--url` | Chuỗi (URL) | `None` | Đường dẫn trang web tuyển dụng (LinkedIn, Greenhouse, Lever, VietnamWorks...) |
-| `--file` | Đường dẫn | `None` | Đường dẫn tới tệp HTML hoặc văn bản thô cục bộ chứa JD |
-| `--company` | Chuỗi | `"TargetCompany"` | Tên công ty ứng tuyển |
-| `--role` | Chuỗi | `"Quantitative_Analyst"` | Tên vị trí ứng tuyển mục tiêu |
-| `--skip-compile` | Cờ (Flag) | `False` | Bỏ qua bước biên dịch LaTeX PDF (chỉ trích xuất Markdown và tạo payload) |
-| `--self-test` | Cờ (Flag) | `False` | Chạy bộ kiểm thử đơn vị nội bộ cho bộ trích xuất DOM |
-| `--mock-e2e` | Cờ (Flag) | `False` | Chạy kịch bản mô phỏng toàn trình E2E trên dữ liệu mẫu |
+| `--url` | `str` (URL) | `None` | Target job posting URL (LinkedIn, Greenhouse, Lever, VietnamWorks, etc.) |
+| `--file` | `Path` | `None` | Local path to saved HTML or plain-text JD file |
+| `--company` | `str` | `"TargetCompany"` | Target employer name |
+| `--role` | `str` | `"Quantitative_Analyst"` | Target role title |
+| `--skip-compile` | `bool` | `False` | Skip LaTeX PDF compilation (extract Markdown and build payload only) |
+| `--self-test` | `bool` | `False` | Run built-in unit self-tests for the DOM extractor |
+| `--mock-e2e` | `bool` | `False` | Run end-to-end mock pipeline on sample data |
 
-### 5.3 Ví Dụ Lệnh Thực Thi Mẫu
+### 5.3 Example Commands
 ```bash
-# 1. Trích xuất trực tiếp từ URL tuyển dụng
+# 1. Extract directly from a live job URL
 python3 scripts/one_click_tailor.py \
   --url "https://careers.company.com/job/12345" \
   --company "Citadel" \
   --role "Quantitative_Analyst"
 
-# 2. Hoặc nạp từ tệp HTML đã lưu
+# 2. Load from a locally saved HTML posting
 python3 scripts/one_click_tailor.py \
   --file "dist/job_posting.html" \
   --company "Point72" \
@@ -116,88 +135,68 @@ python3 scripts/one_click_tailor.py \
 
 ## 6. Unified Launcher Operational Modes & Commands (`launcher.py`)
 
-CareerOS v2.1 cung cấp tệp khởi chạy hợp nhất đa chế độ (`launcher.py` trong mã nguồn, hoặc tệp thực thi độc lập `CareerOS` / `CareerOS.exe` sau khi đóng gói). Bộ điều phối `LauncherModeDispatcher` tự động chuyển đổi giữa 4 chế độ vận hành chuyên biệt:
+CareerOS v2.2.3 provides a unified multi-mode entrypoint (`launcher.py` from source, or standalone binary `CareerOS` / `CareerOS.exe`). `LauncherModeDispatcher` and `PDKCommandLineInterface` dispatch across **5 operational modes**:
 
-### 6.1 Bảng Tra Cứu 4 Chế Độ Khởi Chạy
+### 6.1 5-Mode Launcher Reference
 
-| Chế Độ | Cú Pháp Dòng Lệnh | Lớp Xử Lý Chính | Mục Đích Sử Dụng |
+| Mode | Command Syntax | Primary Handler | Purpose |
 | :--- | :--- | :--- | :--- |
-| **Interactive UI (Mặc định)** | `python3 launcher.py` hoặc `./CareerOS` | `LauncherModeDispatcher.launch_ui()` | Khởi chạy giao diện web Streamlit trên cổng khả dụng (ưu tiên 8501). |
-| **FastMCP Server Mode** | `python3 launcher.py --mcp` hoặc `./CareerOS --mcp` | `LauncherModeDispatcher.launch_mcp()` | Khởi chạy máy chủ FastMCP qua stdio cho Claude Desktop / Cursor. |
-| **In-Process CLI Mode** | `python3 launcher.py --cli <script> [args]` | `LauncherModeDispatcher.launch_cli()` | Chạy các script tất định nội bộ mà không tạo fork-bomb trong môi trường đóng gói. |
-| **Smoke Test Mode** | `python3 launcher.py --smoke-test` | `SmokeTestSentinel.execute()` | Kiểm định toàn diện subsystem trong thư mục tạm cô lập trước khi vận hành. |
+| **Interactive UI (Default)** | `python3 launcher.py` or `./CareerOS` | `LauncherModeDispatcher.launch_ui()` | Launch Streamlit UI on the first free port starting at 8501. |
+| **FastMCP Server Mode** | `python3 launcher.py --mcp` or `./CareerOS --mcp` | `LauncherModeDispatcher.launch_mcp()` | Launch FastMCP `stdio` server for Claude Desktop / Cursor. |
+| **In-Process CLI Mode** | `python3 launcher.py --cli <script> [args]` | `LauncherModeDispatcher.launch_cli()` | Execute core scripts in-process without PyInstaller fork-bombs. |
+| **PDK Developer CLI Mode** | `python3 launcher.py --pdk <cmd> [args]` | `PDKCommandLineInterface.run()` | Manage skills (`list`, `create-skill`, `validate-skill`), export MCP config, and inspect `campaign-stats`. |
+| **Smoke Test Mode** | `python3 launcher.py --smoke-test` | `SmokeTestSentinel.execute()` | Audit subsystems in an isolated temporary directory. |
 
-### 6.2 Chi Tiết Vận Hành Từng Chế Độ
+### 6.2 Detailed Mode Operations
 
-#### 1. Chế Độ Giao Diện Web Streamlit (Default UI Mode)
-- **Cơ chế cấp phát cổng mạng**: Sử dụng `NetworkPortHelper.find_free_port(8501)` để kiểm tra cổng 8501; nếu cổng đang bận, helper sẽ tự động dò tìm cổng TCP mở kế tiếp trong dải mạng cục bộ.
-- **Khởi chạy không xâm lấn**: Tự động xác định vị trí `ui_app.py` trong `BUNDLE_DIR` hoặc `workspace_dir` và truyền tham số trực tiếp vào `streamlit.web.cli.main()`:
-  ```python
-  ["streamlit", "run", str(ui_script), "--global.developmentMode=false", "--browser.gatherUsageStats=false", "--server.headless=false", f"--server.port={port}"]
-  ```
+#### 1. Interactive Streamlit UI (Default)
+- **Dynamic Port Allocation**: `NetworkPortHelper.find_free_port(8501)` checks port 8501 and falls back to the next available local TCP port if occupied.
+- **Non-Intrusive Startup**: Locates `ui_app.py` inside `BUNDLE_DIR` or `workspace_dir` and invokes `streamlit.web.cli.main()` with usage telemetry disabled.
 
-#### 2. Chế Độ FastMCP Server (`--mcp`)
-- **Cách ly Standard I/O (Zero Stdout Pollution)**: Giao thức MCP JSON-RPC hoạt động nghiêm ngặt trên `sys.stdin` và `sys.stdout`. Bất kỳ dòng log in ra stdout sẽ làm hỏng khung giao thức. `LauncherModeDispatcher.launch_mcp()` tái cấu hình toàn bộ logging của Python:
-  - FileHandler: Ghi chi tiết vào `career_os.log` trong thư mục workspace.
-  - StreamHandler: Chuyển hướng duy nhất ra `sys.stderr`.
-  - Bộ lọc cảnh báo: `warnings.filterwarnings("ignore")` triệt tiêu mọi thông điệp DeprecationWarning.
-- **Khởi tạo máy chủ**: Gọi `create_mcp_server(workspace_dir)` từ `scripts/core/mcp_server.py` và bắt đầu lắng nghe với `server.run(transport="stdio")`.
+#### 2. FastMCP Server (`--mcp`)
+- **Zero Stdout Pollution**: MCP JSON-RPC uses `sys.stdin` and `sys.stdout` exclusively. `launch_mcp()` redirects all Python logging to `career_os.log` and `sys.stderr`, suppressing deprecation warnings.
+- **Server Boot**: Instantiates `create_mcp_server(workspace_dir)` from `scripts/core/mcp_server.py` and runs `server.run(transport="stdio")`.
 
-#### 3. Chế Độ In-Process CLI (`--cli`)
-- **Phòng chống PyInstaller Fork-Bombs**: Trong ứng dụng PyInstaller đóng gói (`--onedir`), việc dùng `subprocess.Popen([sys.executable, ...])` sẽ vô tình kích hoạt lại toàn bộ bộ cài đặt chính dẫn đến tràn bộ nhớ (fork-bomb).
-- **Cơ chế SafeProcessAdapter**: `LauncherModeDispatcher.launch_cli()` gọi `SafeProcessAdapter(force_in_process=True).run_script(target_script, args)` thực thi script trực tiếp qua `runpy.run_path`, bắt giữ mã thoát và truyền tải an toàn đầu ra stdout/stderr.
-- **Các script mục tiêu hỗ trợ**: `bootstrap`, `validate_ssot`, `validate_cv_rules`, `tailor_pipeline`, `compile_cv`.
+#### 3. In-Process CLI (`--cli`)
+- **Anti-Fork-Bomb Protection**: In frozen PyInstaller bundles (`sys.frozen == True`), spawning `sys.executable` recursively causes fork-bombs. `SafeProcessAdapter(force_in_process=True)` runs scripts in-process via `runpy.run_path`.
+- **Supported Core Scripts**: `bootstrap`, `validate_ssot`, `validate_cv_rules`, `tailor_pipeline`, `compile_cv`.
   ```bash
-  # Ví dụ kiểm toán SSOT qua launcher
   ./CareerOS --cli validate_ssot
-  
-  # Ví dụ kiểm tra CV rules qua launcher
   ./CareerOS --cli validate_cv_rules
-  
-  # Ví dụ chạy self-test của bộ tùy biến CV
   ./CareerOS --cli tailor_pipeline --self-test
   ```
 
-#### 4. Chế Độ Kiểm Thử Khói (`--smoke-test`)
-- **Môi trường cách ly tạm thời**: `SmokeTestSentinel` khởi tạo một thư mục tạm độc lập (`tempfile.TemporaryDirectory(prefix="career_os_smoke_")`) và gán biến môi trường `CAREER_OS_HOME`.
-- **4 Bước kiểm định tích hợp**:
-  1. Kiểm tra nạp thành công các module lõi: `ui_app`, `scripts.core.stage_token`, `scripts.core.secret_vault`, `scripts.core.adk_orchestrator`, `scripts.core.mcp_server`.
-  2. Khởi tạo `CompliantSecretVault(isolated=True)` và kiểm tra set/get/delete secret trong RAM fallback.
-  3. Khởi tạo `StageTokenManager` và cấp phát, xác thực token kiểm thử `S0_INIT`.
-  4. Tạo cấu hình desktop MCP qua `generate_desktop_mcp_config` và xác nhận khóa `"mcpServers"`.
-- **Marker thành công**: In ra chính xác chuỗi `CAREER_OS_SMOKE_TEST_OK` và thoát với mã `exit(0)`.
+#### 4. PDK Developer CLI (`--pdk`)
+- Routes subcommands directly to `PDKCommandLineInterface`: `list`, `create-skill`, `validate-skill`, `info`, `export-mcp-config`, and `campaign-stats` (see [PDK_DEVELOPER_GUIDE.md §3](PDK_DEVELOPER_GUIDE.md#3-pdk-command-line-interface-career-os---pdk)).
+
+#### 5. Smoke Test (`--smoke-test`)
+- Creates an isolated `tempfile.TemporaryDirectory(prefix="career_os_smoke_")`, sets `CAREER_OS_HOME`, verifies core imports, tests `CompliantSecretVault(isolated=True)` round-trip, issues/verifies an `S0` Stage JWT, generates desktop MCP config, and emits `CAREER_OS_SMOKE_TEST_OK` with exit code `0`.
 
 ---
 
 ## 7. Standalone Binary Execution & Workspace Management
 
-Nhằm tách biệt tuyệt đối giữa mã nhị phân ứng dụng và dữ liệu hồ sơ nghề nghiệp của ứng viên, CareerOS v2.1 thiết lập kiến trúc lưu trữ dữ liệu bền vững:
+CareerOS strictly separates application binaries from candidate career records:
 
-### 7.1 Phân Giải Thư Mục Bundle và Workspace
-- **`BUNDLE_DIR`**: Thư mục chứa mã nguồn hoặc tài nguyên đóng gói sẵn:
-  - Khi chạy đóng gói (`sys.frozen == True`): Trỏ tới `sys._MEIPASS` hoặc thư mục chứa tệp nhị phân thực thi.
-  - Khi chạy dạng script Python: Trỏ tới thư mục gốc của repository (`Path(__file__).resolve().parent`).
-- **`workspace_dir`**: Thư mục làm việc chứa dữ liệu người dùng (`CareerOS_Workspace`):
-  - Ưu tiên 1: Đọc từ biến môi trường `CAREER_OS_HOME`.
-  - Mặc định: `Path.home() / "CareerOS_Workspace"` (`~/CareerOS_Workspace` trên Linux/macOS, `%USERPROFILE%\CareerOS_Workspace` trên Windows).
+### 7.1 Bundle vs. Workspace Resolution
+- **`BUNDLE_DIR`**: Packaged resources (`sys._MEIPASS` when frozen, or repository root when running from source).
+- **`workspace_dir` (`CareerOS_Workspace`)**:
+  - Priority 1: `CAREER_OS_HOME` environment variable.
+  - Default: `~/CareerOS_Workspace` (Linux/macOS) or `%USERPROFILE%\CareerOS_Workspace` (Windows).
 
-### 7.2 Cơ Chế Tự Động Khởi Tạo Workspace (`ensure_workspace`)
-Khi ứng dụng khởi chạy lần đầu hoặc khi thiếu tệp cấu hình, `scripts.core.config.ensure_workspace(bundle_dir, workspace_dir)` sẽ sao chép cấu trúc tệp mẫu từ `BUNDLE_DIR` vào `workspace_dir`:
-- Các thư mục sao chép: `metadata/`, `cv/` (bao gồm `Harvard_Master_Resume.template.tex`; `Harvard_Master_Resume.tex` được khởi tạo sau khi chạy `python3 scripts/bootstrap.py`), `scripts/`, `.agents/`.
-- Các tệp gốc sao chép: `template.config.json`, `.env.example`.
-- **Quy tắc an toàn (Non-Destructive Copy)**: Nếu tệp tại workspace đã tồn tại, hàm sẽ giữ nguyên vẹn tệp đó, tuyệt đối không ghi đè dữ liệu cá nhân của người dùng.
+### 7.2 Non-Destructive Initialization (`ensure_workspace`)
+On first boot, `scripts.core.config.ensure_workspace(bundle_dir, workspace_dir)` copies missing templates (`metadata/`, `cv/`, `scripts/`, `.agents/`, `docs/`, `template.config.json`, `.env.example`) without overwriting existing user files.
 
-### 7.3 Bảo Vệ Dữ Liệu Khi Nâng Cấp Hoặc Gỡ Cài Đặt (Persistence Invariant)
-- **Cập nhật phiên bản mới**: Người dùng cài đè bản cập nhật mới (ví dụ từ v2.1.0 lên v2.1.1) vào thư mục cài đặt ứng dụng. Thư mục `CareerOS_Workspace` nằm tại hồ sơ người dùng (`USERPROFILE`) vẫn được bảo toàn nguyên vẹn 100%.
-- **Gỡ cài đặt (Inno Setup Uninstaller)**: Trong tệp cấu hình cài đặt `packaging/windows_installer.iss`, mục `UninstallDelete` chỉ xóa các tệp nhị phân trong thư mục cài đặt `{app}`, hoàn toàn không can thiệp vào `%USERPROFILE%\CareerOS_Workspace`.
+### 7.3 Upgrade & Uninstall Persistence Invariant
+Installing a newer version or running the Inno Setup uninstaller (`packaging/windows_installer.iss`) only touches `{app}` binaries and **never deletes** `%USERPROFILE%\CareerOS_Workspace`.
 
 ---
 
 ## 8. FastMCP Server Operational Guide & Desktop Client Config
 
-CareerOS v2.1 tích hợp máy chủ FastMCP tiêu chuẩn (`scripts/core/mcp_server.py`) cho phép các ứng dụng Desktop AI (Claude Desktop, Cursor, Antigravity IDE) kết nối và điều khiển quy trình tạo CV thông qua 4 công cụ mật mã chuyên dụng:
+CareerOS embeds a standard FastMCP server (`scripts/core/mcp_server.py`) exposing 4 cryptographic tools to Desktop AI clients (Claude Desktop, Cursor, Antigravity IDE):
 
-### 8.1 Danh Mục 4 Công Cụ FastMCP
+### 8.1 The 4 FastMCP Tools
 
 ```mermaid
 flowchart LR
@@ -209,26 +208,13 @@ flowchart LR
     SERVER --> T4["4. compile_cv_pdf()<br/>&bull; Input: S3 JWT<br/>&bull; Output: S4 JWT + 1-Page PDF in dist/pdf/"]
 ```
 
-1. **`get_ssot_context(stage_token: str = "") -> dict`**:
-   - Trích xuất toàn bộ dữ liệu hồ sơ gốc từ `metadata/core/` (Ground Truth, Profile, Skills) và `metadata/portfolio/` (Experiences, Projects, Credentials).
-   - Khởi tạo và phát hành mã `StageToken` giai đoạn `S0_INIT`.
-2. **`submit_tailored_payload(stage_token: str, tailored_payload: str, output_filename: str = "") -> dict`**:
-   - Xác thực token `stage_token` (chấp nhận giai đoạn `S0` hoặc `S1`).
-   - Kiểm tra rào chắn chống duyệt đường dẫn (`_verify_path_within_root`) đối với `output_filename`.
-   - Nạp payload JSON qua `TailorEngine`, kiểm tra số liệu định lượng ($\text{Nums}(y) \subseteq \text{Nums}(\text{SSOT})$), tự động escape ký tự đặc biệt LaTeX và lưu tệp `.tex` vào `dist/aux/`.
-   - Phát hành `StageToken` giai đoạn `S2_AUDIT` liên kết `prev_jti`.
-3. **`run_sentinel_audit(stage_token: str) -> dict`**:
-   - Xác thực token giai đoạn `S2`.
-   - Thực thi song song `SSOTSentinel` (rà soát rò rỉ dữ liệu, xung đột số liệu) và `CVRulesSentinel` (kiểm tra liên kết dự án và cấu trúc block Harvard).
-   - Phát hành `StageToken` giai đoạn `S3_COMPILE`.
-4. **`compile_cv_pdf(stage_token: str, tex_path: str = "") -> dict`**:
-   - Xác thực token giai đoạn `S3`.
-   - Kiểm tra an toàn đường dẫn `tex_path`, thực thi biên dịch đa pass qua `scripts/compile_cv.py`.
-   - Kiểm tra rào chắn 1 trang nghiêm ngặt (`Pages == 1` qua Poppler `pdfinfo`).
-   - Phát hành `StageToken` giai đoạn `S4_COMPLETE` và trả về đường dẫn tệp PDF trong `dist/pdf/`.
+1. **`get_ssot_context(stage_token: str = "") -> dict`**: Loads `metadata/core/` and `metadata/portfolio/` and issues an `S0_INIT` Stage Token.
+2. **`submit_tailored_payload(stage_token: str, tailored_payload: str, output_filename: str = "") -> dict`**: Verifies `S0`/`S1`, checks `_verify_path_within_root`, enforces $\text{Nums}(y) \subseteq \text{Nums}(\text{SSOT})$, escapes LaTeX, writes `.tex` to `dist/aux/`, and issues `S2_AUDIT` chained via `prev_jti`.
+3. **`run_sentinel_audit(stage_token: str) -> dict`**: Verifies `S2`, runs `SSOTSentinel` and `CVRulesSentinel`, and issues `S3_COMPILE`.
+4. **`compile_cv_pdf(stage_token: str, tex_path: str = "") -> dict`**: Verifies `S3`, validates path safety, compiles via `scripts/compile_cv.py`, enforces `Pages == 1` via `pdfinfo`, and issues `S4_COMPLETE`.
 
-### 8.2 Rào Chắn Bảo Mật Chống Path-Traversal
-Mọi công cụ MCP tiếp nhận đường dẫn tệp từ phía client đều bắt buộc đi qua hàm kiểm tra an ninh:
+### 8.2 Anti-Path-Traversal Guardrail
+Every file path accepted by MCP tools is strictly confined to the workspace root:
 ```python
 def _verify_path_within_root(target_path: Path, root_dir: Path) -> Path:
     resolved_target = target_path.resolve()
@@ -236,14 +222,13 @@ def _verify_path_within_root(target_path: Path, root_dir: Path) -> Path:
     try:
         resolved_target.relative_to(resolved_root)
     except ValueError:
-        raise ValueError(f"Bảo mật: Đường dẫn '{target_path}' nằm ngoài phạm vi thư mục cho phép!")
+        raise ValueError(f"Security violation: Path '{target_path}' escapes workspace root!")
     return resolved_target
 ```
 
-### 8.3 Cấu Hình Kết Nối Claude Desktop & Cursor
+### 8.3 Claude Desktop & Cursor Client Configuration
 
-Thêm khối cấu hình sau vào tệp cấu hình của Claude Desktop (`claude_desktop_config.json`):
-
+Add the following block to `claude_desktop_config.json` (standalone binary):
 ```json
 {
   "mcpServers": {
@@ -258,7 +243,7 @@ Thêm khối cấu hình sau vào tệp cấu hình của Claude Desktop (`claud
 }
 ```
 
-*Ghi chú*: Nếu đang chạy trong môi trường mã nguồn Python chưa đóng gói:
+When running from Python source:
 ```json
 {
   "mcpServers": {
@@ -277,37 +262,36 @@ Thêm khối cấu hình sau vào tệp cấu hình của Claude Desktop (`claud
 
 ## 9. Zero-API Prompt Bridge Workflow & Stage Token Transitions
 
-Đối với ứng viên muốn sử dụng các mô hình LLM cao cấp trên nền tảng Web (Claude 3.5 Sonnet, ChatGPT Plus, Gemini Advanced, DeepSeek V3) hoàn toàn miễn phí mà không cần trả phí API token, CareerOS v2.1 cung cấp kiến trúc **Zero-API Prompt Bridge**:
+For candidates using Web LLMs (Claude, ChatGPT, Gemini, DeepSeek) with zero API cost, CareerOS provides the **Zero-API Prompt Bridge**:
 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as "Ứng Viên (Candidate)"
+    actor User as "Candidate"
     participant UI as "CareerOS UI (Tab 2: CV Compiler)"
     participant Vault as "CompliantSecretVault"
     participant Token as "StageTokenManager"
     participant WebAI as "Web LLM (Claude/ChatGPT/Gemini Web)"
 
-    User->>UI: Nhập Job Description (JD) & nhấn "Generate Bridge Prompt"
+    User->>UI: Paste Job Description (JD) & click "Generate Bridge Prompt"
     UI->>Vault: mask_pii_payload(candidate_context)
-    Vault-->>UI: MaskedText (Email & Phone thay bằng [MASKED_EMAIL_1], [MASKED_PHONE_1])
+    Vault-->>UI: MaskedText (Emails/Phones replaced with [MASKED_EMAIL_1], [MASKED_PHONE_1])
     UI->>Token: issue_token(stage=S0, ai_mode=BRIDGE, payload=prompt)
     Token-->>UI: Signed S0 Stage JWT
-    UI-->>User: Gói Prompt có cấu trúc kèm mã S0 Token được sao chép vào Clipboard
-    User->>WebAI: Dán Prompt vào khung chat Web AI
-    WebAI-->>User: Phản hồi cấu trúc JSON (tailored_payload)
-    User->>UI: Dán JSON phản hồi vào CareerOS & nhấn "Advance Bridge to S3"
+    UI-->>User: Structured Prompt + S0 Token copied to Clipboard
+    User->>WebAI: Paste Prompt into Web AI chat
+    WebAI-->>User: Structured JSON response (tailored_payload)
+    User->>UI: Paste JSON response & click "Advance Bridge to S3"
     UI->>Token: verify_token(token, expected_stage=S0)
     UI->>Vault: restore_pii_payload(payload_json, mapping)
     UI->>Token: issue_token(stage=S3, prev_jti=S0_jti)
     Token-->>UI: Signed S3 Stage JWT
-    UI->>UI: Tự động kích hoạt Compile PDF đạt chuẩn Harvard 1 trang
-    UI-->>User: Tải về tệp PDF hoàn thiện (dist/pdf/*.pdf)
+    UI->>UI: Trigger Harvard 1-Page PDF compilation
+    UI-->>User: Download certified PDF (dist/pdf/*.pdf)
 ```
 
-### 9.1 Cấu Trúc Khối Claims Của Stage Token (RFC 7519 JWT)
-Mã Stage Token là một JSON Web Token (JWT) được ký mật mã bằng thuật toán `HS256` sử dụng khóa bí mật 256-bit tạo ngẫu nhiên trong Secret Vault (`STAGE_SIGNING_KEY`):
-
+### 9.1 Stage Token Claims Structure (RFC 7519 HS256 JWT)
+Signed with a 256-bit `STAGE_SIGNING_KEY` from `CompliantSecretVault`:
 ```json
 {
   "jti": "d3b07384-d113-4a11-b016-1f9f257d0001",
@@ -320,150 +304,111 @@ Mã Stage Token là một JSON Web Token (JWT) được ký mật mã bằng thu
   "prev_jti": null
 }
 ```
+- **`payload_sha256`**: Rejects any single-character modification between stages.
+- **`prev_jti`**: Cryptographically chains `S0` $\to$ `S1` $\to$ `S2` $\to$ `S3` $\to$ `S4`, preventing skipped audits.
 
-- **Tính toàn vẹn nội dung (`payload_sha256`)**: Mọi thay đổi dù chỉ 1 ký tự trong payload giữa các bước sẽ làm lệch giá trị băm SHA-256 và bị hàm `verify_token` từ chối ngay lập tức.
-- **Chuỗi xích mật mã (`prev_jti`)**: Mỗi token ở giai đoạn sau (S1, S2, S3, S4) bắt buộc phải mang định danh `jti` của token giai đoạn liền trước, ngăn chặn việc bỏ qua các bước kiểm định bắt buộc.
-
-### 9.2 Giao Thức Gemini Web `Import code` (Codebase-Aware Zero-API Mode)
-
-Khi ứng viên đính kèm trực tiếp kho mã nguồn CareerOS vào **Gemini Web** qua **`+` $\to$ `More uploads` $\to$ `<> Import code`** (chọn repository GitHub hoặc thư mục mã nguồn cục bộ), hệ thống áp dụng chế độ **`AIMode.GEMINI_WEB_IMPORT`** với đặc tả đầy đủ tại [`.agents/protocols/gemini_web_import_code_protocol.md`](../.agents/protocols/gemini_web_import_code_protocol.md):
-
-1. **Vệ sinh trước khi import (Pre-Import Hygiene)**: Bảo đảm không đính kèm `.env`, secret key, `dist/`, `.git/`, và cô lập tuyệt đối `metadata/archive/`.
-2. **Bắt tay khởi tạo phiên (`BOOT_GEMINI_WEB_IMPORT`)**: Gửi prompt khởi tạo yêu cầu Gemini Web đọc `RULE.template.md`, `template.config.json`, `metadata/core/`, `metadata/portfolio/` và xác nhận bằng `CANNED_GEMINI_WEB_HANDSHAKE`.
-3. **4 Hợp đồng tác vụ chuẩn hóa**:
-   - `GW_TASK_TAILOR_CV`: Tham chiếu trực tiếp SSOT từ code đã import (không cần dán toàn bộ markdown vào chat), xuất `tailored_payload.json` kèm kiểm tra $\text{Nums}(y) \subseteq \text{Nums}(\text{SSOT})$.
-   - `GW_TASK_UPDATE_SSOT`: Thực thi vòng ReAct 4 bước, xuất file Markdown YAML frontmatter đầy đủ + mẫu `CANNED_*_CONFIRMATION`.
-   - `GW_TASK_AUDIT_REVIEW`: Rà soát tĩnh tính nhất quán SSOT, ATS gap và rủi ro tràn trang.
-   - `GW_TASK_INTERVIEW_PREP`: Sinh bộ câu hỏi STAR & Technical Drills neo chặt theo số liệu đã xác thực.
-4. **Kiểm định mật mã cục bộ & Đồng bộ Snapshot**:
-   - Dùng `AIProviderGateway.generate_gemini_web_import_package()` để tạo gói prompt gọn nhẹ kèm token `S0` (`ai_mode="GEMINI_WEB_IMPORT"`) và danh mục file tương đối (`manifest`).
-   - Dán JSON phản hồi từ Gemini Web vào `verify_and_advance_bridge()` để thẩm định S2 và chuyển sang S3 biên dịch PDF 1 trang.
-   - Khi thay đổi 1–2 file cục bộ, gửi khối `DELTA_SYNC` trong cùng phiên chat; khi thay đổi lớn ($\ge 3$ file), import lại qua `<> Import code`.
+### 9.2 Gemini Web `Import code` Protocol (Codebase-Aware Zero-API Mode)
+When attaching the repository in Gemini Web via **`+` $\to$ `More uploads` $\to$ `<> Import code`**, CareerOS uses `AIMode.GEMINI_WEB_IMPORT` (full specification in [`.agents/protocols/gemini_web_import_code_protocol.md`](../.agents/protocols/gemini_web_import_code_protocol.md)):
+1. **Pre-Import Hygiene**: Exclude `.env*`, secrets, `dist/`, `.git/`, and `metadata/archive/`.
+2. **Session Handshake (`BOOT_GEMINI_WEB_IMPORT`)**: Confirm loaded SSOT anchors and guardrails via `CANNED_GEMINI_WEB_HANDSHAKE`.
+3. **4 Task Contracts**: `GW_TASK_TAILOR_CV`, `GW_TASK_UPDATE_SSOT`, `GW_TASK_AUDIT_REVIEW`, and `GW_TASK_INTERVIEW_PREP`.
+4. **Local Verification & Sync**: Generate a lightweight prompt + `S0` token via `AIProviderGateway.generate_gemini_web_import_package()`, validate returned JSON via `verify_and_advance_bridge()`, and send `DELTA_SYNC` blocks for small local edits (re-import when $\ge 3$ files change).
 
 ---
 
 ## 10. Compliant Secret Vault & Keyring Troubleshooting
 
-Để tuân thủ triệt để nguyên tắc **Zero-Trust** và **Zero-Leakage**, CareerOS tích hợp hệ thống quản trị khóa bí mật `CompliantSecretVault` (`scripts/core/secret_vault.py`):
+`CompliantSecretVault` (`scripts/core/secret_vault.py`) enforces Zero-Trust and Zero-Leakage credential handling:
 
-### 10.1 Kiến Trúc Khóa Bí Mật & Cơ Chế Dự Phòng (RAM Fallback)
-1. **OS Keyring Integration**:
-   - Tên định danh dịch vụ: `service_name="career-os-vault"`.
-   - Các khóa quản lý chính: `GEMINI_API_KEY`, `OPENAI_API_KEY`, `STAGE_SIGNING_KEY`.
-   - Kết nối trực tiếp vào kho lưu trữ chứng chỉ an toàn của hệ điều hành: Windows Credential Locker, macOS Keychain, hoặc Linux Secret Service API (Freedesktop SecretService/KWallet).
-2. **Headless & In-Memory RAM Fallback**:
-   - Khi chạy trên máy chủ headless (Linux Server không có GUI/D-Bus, GitHub Actions runner, container Docker), thư viện `keyring` sẽ trả về `fail.Keyring` hoặc không thể truy cập.
-   - `CompliantSecretVault` tự động phát hiện và chuyển sang kho lưu trữ bộ nhớ RAM tạm thời (`_ephemeral_store` và `_shared_ephemeral_store`).
-   - Khóa ký mật mã `STAGE_SIGNING_KEY` được chia sẻ an toàn giữa các tiến trình con trong cùng phiên chạy, đảm bảo token phát hành bởi launcher có thể được xác thực chính xác bởi server hay UI mà **tuyệt đối không ghi bất kỳ byte khóa nào xuống ổ đĩa**.
+### 10.1 OS Keyring & Headless RAM Fallback
+1. **OS Keyring (`service_name="career-os-vault"`)**: Stores `GEMINI_API_KEY`, `OPENAI_API_KEY`, and `STAGE_SIGNING_KEY` in Windows Credential Locker, macOS Keychain, or Linux Secret Service.
+2. **Headless RAM Fallback**: On headless Linux servers, Docker containers, or CI runners where OS Keyring is unavailable, the vault transparently falls back to ephemeral RAM (`_ephemeral_store` / `_shared_ephemeral_store`) with zero bytes written to disk.
 
-### 10.2 Quyền Được Lãng Quên (Right to Erasure / `wipe_all_secrets()`)
-Để đảm bảo quyền riêng tư của ứng viên khi chia sẻ máy trạm hoặc kết thúc phiên làm việc, ứng dụng cung cấp cơ chế xóa sạch toàn bộ thông tin nhạy cảm qua nút bấm "Xóa toàn bộ Keys (Right to Erasure)" trên thanh sidebar hoặc gọi phương thức:
-```python
-vault = CompliantSecretVault()
-vault.wipe_all_secrets()
-```
-Thao tác này đồng thời:
-1. Xóa toàn bộ các khóa bí mật đã lưu trong OS Keyring (`delete_password`).
-2. Xóa sạch các biến môi trường nhạy cảm trong tiến trình hiện hành (`os.environ.pop(...)`).
-3. Xóa trắng kho RAM tạm thời (`_ephemeral_store.clear()`).
-4. Hủy toàn bộ bảng ánh xạ PII hai chiều (`_pii_vault.clear()` và `_reverse_pii_vault.clear()`).
+### 10.2 Right to Erasure (`wipe_all_secrets()`)
+Clicking **"Wipe All Keys (Right to Erasure)"** in the sidebar or calling `vault.wipe_all_secrets()` simultaneously purges OS Keyring entries, removes sensitive `os.environ` keys, clears RAM stores, and flushes bidirectional PII maps.
 
-### 10.3 Khắc Phục Sự Cố Keyring Trên Linux
-Nếu khởi chạy giao diện trên môi trường Linux Desktop và gặp thông báo cảnh báo về keyring:
+### 10.3 Linux Keyring Troubleshooting
 ```bash
-# Cài đặt backend SecretService cho hệ thống Debian/Ubuntu
+# Install SecretService backend on Debian/Ubuntu desktops
 sudo apt-get install -y gnome-keyring libsecret-1-0
-
-# Hoặc kích hoạt RAM Fallback tự động (mặc định đã được CareerOS hỗ trợ mà không làm gián đoạn ứng dụng)
+# (Headless environments automatically use RAM fallback without interruption)
 ```
 
 ---
 
 ## 11. Unit Test Suite & Pre-Release Verification
 
-CareerOS sở hữu bộ kiểm thử tự động toàn diện gồm **175 tests** phân bổ trên **16 modules** kiểm thử trong thư mục `tests/`:
+CareerOS ships with **175 automated tests across 16 modules** in `tests/`:
 
-```
+```text
 tests/
 ├── __init__.py
-├── test_backup_manager.py                # 10 tests: Snapshot backup, restore pruning & Zip-Slip
-├── test_bootstrap_dynamics.py            # 3 tests: Dynamic token replacement & escaping
-├── test_campaign_tracker_xom.py          # 9 tests: Longitudinal Campaign Tracker & Xóm analytics
-├── test_core_architecture.py             # 26 tests: Stage JWT, SecretVault, ADK, FastMCP
-├── test_cv_ocr_parser.py                 # 11 tests: CV OCR & structured parser
-├── test_database_engine.py               # 11 tests: SQLite engine, FTS5 & multi-profile isolation
+├── test_backup_manager.py                 # 10 tests: Snapshot backup, restore pruning & Zip-Slip
+├── test_bootstrap_dynamics.py             # 3 tests: Dynamic token replacement & escaping
+├── test_campaign_tracker_xom.py           # 9 tests: Longitudinal Campaign Tracker & Theme Xóm analytics
+├── test_core_architecture.py              # 26 tests: Stage JWT, SecretVault, ADK, FastMCP
+├── test_cv_ocr_parser.py                  # 11 tests: Harvard CV OCR & structured parser
+├── test_database_engine.py                # 11 tests: SQLite WAL/FTS5 engine & multi-profile isolation
 ├── test_human_writing_and_coordination.py # 6 tests: HumanWritingSentinel & workflow coordination
-├── test_integration_pipeline.py          # 8 tests: End-to-end cryptographic pipeline & adapters
-├── test_pdk_skill_manager.py             # 9 tests: PDK skill validation & scaffolding
-├── test_red_team_rt01_to_rt16.py         # 19 tests: Red Team RT-01..RT-16 regression gates
-├── test_security_leakage.py              # 5 tests: Zero-Leakage PII, path, & secret guardrails
-├── test_ssot_autofill.py                 # 11 tests: SSOT normalizer & autofill
-├── test_system_optimization.py           # 6 tests: Lazy imports, CRLF resilience & updater safety
-├── test_ui_apptest.py                    # 7 tests: Streamlit AppTest simulation & resilience
-├── test_ui_smoke.py                      # 12 tests: UI module exports & widget key isolation
-└── test_updater.py                       # 22 tests: Cross-platform auto-updater verification
+├── test_integration_pipeline.py           # 8 tests: End-to-end cryptographic pipeline & adapters
+├── test_pdk_skill_manager.py              # 9 tests: PDK skill validation & scaffolding
+├── test_red_team_rt01_to_rt16.py          # 19 tests: Red Team RT-01..RT-16 regression gates
+├── test_security_leakage.py               # 5 tests: Zero-Leakage PII, path & secret guardrails
+├── test_ssot_autofill.py                  # 11 tests: SSOT normalizer & autofill
+├── test_system_optimization.py            # 6 tests: Lazy imports, CRLF resilience & updater safety
+├── test_ui_apptest.py                     # 7 tests: Streamlit AppTest simulation & resilience
+├── test_ui_smoke.py                       # 12 tests: UI module exports & widget key isolation
+└── test_updater.py                        # 22 tests: Cross-platform auto-updater verification
 ```
 
-### 11.1 Các Lệnh Kiểm Thử Tiêu Chuẩn
-
+### 11.1 Standard Verification Commands
 ```bash
-# 1. Thực thi toàn bộ 175 tests trong kho lưu trữ
+# 1. Full 175-test suite
 python3 -m unittest discover tests/ -v
 
-# 2. Thực thi kiểm định an ninh và Zero-Leakage
+# 2. Security & Zero-Leakage gate
 python3 -m unittest tests/test_security_leakage.py -v
 
-# 3. Thực thi kiểm định khói hệ thống khởi chạy
+# 3. Launcher smoke test
 python3 launcher.py --smoke-test
-
-# 4. Thực thi kiểm thử từng tầng riêng biệt
-python3 -m unittest tests/test_core_architecture.py -v
-python3 -m unittest tests/test_integration_pipeline.py -v
-python3 -m unittest tests/test_ui_smoke.py -v
-python3 -m unittest tests/test_bootstrap_dynamics.py -v
 ```
 
-### 11.2 Quy Trình Đóng Gói Cục Bộ & Kiểm Toán Artifact (`packaging/build_local.py`)
-Trước khi phát hành gói nhị phân cho người dùng cuối, script `packaging/build_local.py` thực hiện chuỗi kiểm định khép kín:
-1. **Kiểm tra công cụ đóng gói**: Xác nhận sự hiện diện của `pyinstaller`.
-2. **Biên dịch Standalone Bundle**: Gọi `pyinstaller packaging/career_os.spec --noconfirm --clean`.
-3. **Audit An Ninh Artifact (`ArtifactSecurityGuardrail`)**:
-   - Quét toàn bộ thư mục `dist/CareerOS/` đảm bảo không có tệp `.env`, `.env.local`, `.env.production` nào bị đóng gói nhầm.
-   - Quét đệ quy toàn bộ tệp văn bản (`.json`, `.md`, `.txt`, `.tex`, `.yaml`) ngoài thư mục `_internal` nhằm đảm bảo không rò rỉ bất kỳ đường dẫn máy phát triển nào (đường dẫn tuyệt đối hệ điều hành), số điện thoại cụ thể, hay địa chỉ email nằm ngoài tên miền chuẩn RFC 2606.
-4. **Smoke Test Tệp Nhị Phân**: Tự động thực thi `./dist/CareerOS/CareerOS --smoke-test` và xác nhận kết quả `CAREER_OS_SMOKE_TEST_OK` trong vòng 60 giây.
+### 11.2 Local Packaging & Artifact Audit (`packaging/build_local.py`)
+1. Confirms `pyinstaller` availability and builds `pyinstaller packaging/career_os.spec --noconfirm --clean`.
+2. Runs `ArtifactSecurityGuardrail` over `dist/CareerOS/` to ensure zero `.env*` files, zero local developer paths, and zero non-RFC-2606 emails or concrete phone numbers.
+3. Executes `./dist/CareerOS/CareerOS --smoke-test` and asserts `CAREER_OS_SMOKE_TEST_OK` within 60 seconds.
 
 ---
 
 ## 12. Multi-JD Campaign Analytics & Longitudinal Profile Revisions (Theme Xóm Engine)
 
-> **Tri ân**: Module này được chuyển thể từ theme Google Sheets **"theme cho xóm"** (CV & Interview Tracker) do **CLO-Sơn** và cộng đồng **Xóm Data** thiết kế và chia sẻ miễn phí cho cộng đồng. CareerOS chỉ kế thừa cấu trúc phân tích và bộ từ vựng; repository không chứa dữ liệu cá nhân, CV mẫu hay đường dẫn tài liệu gốc của tác giả.
+> **Acknowledgment**: Adapted from the open Google Sheets template **"theme cho xóm"** (CV & Interview Tracker) created by **CLO-Sơn** and the **Xóm Data** community. CareerOS inherits only the analytical model and vocabulary; this repository contains no personal data, sample CVs, or private links from the original author.
 
-### 12.1 Ánh Xạ Theme Gốc Sang SQLite
+### 12.1 Original Template to SQLite Mapping
 
-| Sheet trong theme | Thành phần CareerOS | Bảng / Hàm |
+| Original Sheet | CareerOS Component | SQLite Table / Function |
 | :--- | :--- | :--- |
-| `Application_Tracker` + `Data_Dictionary` | Hồ sơ ứng tuyển mở rộng | `application_tracker_meta` (1:1 với `applications`) |
-| Cột vòng phỏng vấn R1..R4 | Chuẩn hóa thành dòng | `interview_rounds` (`UNIQUE(application_id, round_number)`) |
-| `FollowUp_Log` | Nhật ký tương tác | `followup_logs` |
-| `Lists_Config` | Từ vựng, trọng số, ngưỡng SLA | `.agents/protocols/campaign_tracker_xom_schema.json` |
-| `Tracking` | Cockpit tuần | `get_weekly_tracking_cockpit()` |
-| `Tổng quan & Dashboard` | Phễu & nút thắt | `get_funnel_and_bottleneck_diagnostics()` |
-| `Phân tích Keywords & Nhu cầu` | Nhu cầu thị trường & ROI từ khóa | `get_keyword_and_demand_analytics()` |
-| *(mới)* | Lịch sử nâng cấp hồ sơ | `profile_revisions` + `detect_stale_applications()` |
+| `Application_Tracker` + `Data_Dictionary` | Extended application metadata | `application_tracker_meta` (1:1 with `applications`) |
+| Interview round columns `R1..R4` | Normalized round rows | `interview_rounds` (`UNIQUE(application_id, round_number)`) |
+| `FollowUp_Log` | Recruiter interaction log | `followup_logs` |
+| `Lists_Config` | Vocabulary, weights & SLA thresholds | `.agents/protocols/campaign_tracker_xom_schema.json` |
+| `Tracking` | Weekly priority cockpit | `get_weekly_tracking_cockpit()` |
+| `Overview & Dashboard` | Funnel & bottleneck diagnostics | `get_funnel_and_bottleneck_diagnostics()` |
+| `Keywords & Demand Analysis` | Market demand & keyword ROI | `get_keyword_and_demand_analytics()` |
+| *(New)* | Profile upgrade history | `profile_revisions` + `detect_stale_applications()` |
 
-### 12.2 Quy Trình 1 Hồ Sơ x Nhiều JD
+### 12.2 Single-Profile × Multi-JD Workflow
+1. Update SSOT under `metadata/` $\to$ call `record_profile_upgrade()` (or click **Snapshot Profile Upgrade** in the Auto CV Compiler tab) to record a new revision.
+2. Call `detect_stale_applications()` to list open JDs whose `compiled_ssot_revision` lags behind the latest profile revision, ranked by priority score.
+3. Re-tailor stale JDs; `one_click_tailor.py` automatically tags the latest revision when the database is initialized.
+4. Inspect the weekly cockpit read-only via `python3 launcher.py --pdk campaign-stats`.
 
-1. Cập nhật SSOT trong `metadata/` → gọi `record_profile_upgrade()` (hoặc nút **Snapshot Nâng cấp Hồ sơ** trong tab Auto CV Compiler) để tạo revision mới.
-2. `detect_stale_applications()` liệt kê các JD đang mở có `compiled_ssot_revision` nhỏ hơn revision hiện tại, sắp xếp theo điểm ưu tiên.
-3. Tailor lại các JD cần thiết; `one_click_tailor.py` tự gắn revision mới nhất nếu database đã được khởi tạo.
-4. Theo dõi cockpit tuần qua `python3 launcher.py --pdk campaign-stats`.
+### 12.3 Default SLA & Optimization Thresholds
 
-### 12.3 Ngưỡng Vận Hành Mặc Định
-
-| Tham số | Giá trị | Ý nghĩa |
+| Parameter | Value | Meaning |
 | :--- | :---: | :--- |
-| `due_soon_days` | 2 | Cảnh báo `due_soon` |
-| `hr_followup_days` | 7 | Trạng thái `follow_up_hr_7d_plus` |
-| `hr_ghosted_days` | 14 | Trạng thái `ghosted_14d_plus` |
-| `top_priority_queue_limit` | 16 | Số dòng hàng đợi ưu tiên |
-| `optimize_every_n_revisions` | 25 | Chu kỳ nén `FTS5` + `WAL` |
+| `due_soon_days` | 2 | Triggers `due_soon` alert |
+| `hr_followup_days` | 7 | Marks `follow_up_hr_7d_plus` |
+| `hr_ghosted_days` | 14 | Marks `ghosted_14d_plus` |
+| `top_priority_queue_limit` | 16 | Maximum items in priority queue |
+| `optimize_every_n_revisions` | 25 | Auto-compaction cycle for `FTS5` + `WAL` |

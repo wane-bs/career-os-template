@@ -1,4 +1,6 @@
-# AGENT OPERATING RULES: SCRIPTS, SENTINELS & ARCHITECTURE (v2.1)
+# AGENT OPERATING RULES: SCRIPTS, SENTINELS & ARCHITECTURE (v2.2.3)
+
+> **Navigation**: [← Master Rules](../RULE.template.md) • [Docs Hub](../docs/README.md) • [System Guide](../docs/SYSTEM_GUIDE.md) • [PDK Guide](../docs/PDK_DEVELOPER_GUIDE.md) • [Tool Routing Matrix](../.agents/protocols/tool_routing_matrix.md)
 
 ---
 
@@ -41,9 +43,15 @@
 - **Length & Bullet Limits**: Bullet points must not exceed 160 characters, with a maximum of 4 bullets per role/project.
 
 ### 2.5 Pluggable Skill Framework & PDK (`skill_manager.py`, `pdk_cli.py`)
-- **Open Pluggable Skills**: All skills reside in `.agents/skills/<name>/` with valid `SKILL.md` YAML frontmatter.
+- **Open Pluggable Skills**: All 6 curated core skills and custom skills reside in `.agents/skills/<name>/` with valid `SKILL.md` YAML frontmatter.
 - **PDK Skill Validator**: Enforces zero PII, zero absolute local paths, and anti-path traversal.
 - **Dynamic Context Injection**: Registered skills are dynamically bundled into `AIProviderGateway` prompts and FastMCP context.
+
+### 2.6 Data, Analytics, LLM Resilience & Operations (`v2.2.x` Core Modules)
+- **SQLite & Campaign Analytics (`database.py`, `campaign_tracker.py`)**: 18-table SQLite WAL + FTS5 BM25 storage with hash-chained audit logs, profile revisions, stale CV detection, Weekly SLA Cockpit, and formula-injection-safe CSV export/import.
+- **SafeSSL LLM Client & CV OCR (`llm_client.py`, `cv_ocr_parser.py`)**: Enforces `certifi` TLS verification, supports OpenAI-compatible fallback, and parses Harvard CVs into structured SSOT drafts.
+- **Human Writing & SSOT Normalization (`human_writer.py`, `ssot_normalizer.py`)**: Removes AI-tell phrasing while preserving 100% SSOT numerical invariance.
+- **Backup & Auto-Updater (`backup_manager.py`, `updater.py`, `version.py`)**: Enforces Zip-Slip defenses, snapshot retention pruning, cross-drive staging, and SHA-256 verification against `APP_VERSION` (`2.2.3`).
 
 ---
 

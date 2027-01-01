@@ -1,4 +1,6 @@
-# TOOL, SKILL, FASTMCP & AI MODE ROUTING MATRIX (ARCHITECTURE v2.1)
+# TOOL, SKILL, FASTMCP & AI MODE ROUTING MATRIX (ARCHITECTURE v2.2.3)
+
+> **Navigation**: [← Master Rules](../../RULE.template.md) • [Docs Hub](../../docs/README.md) • [Skills Registry](../skills/SKILLS_REGISTRY.md) • [Canned Responses](canned_responses.md) • [Gemini Web Import Code](gemini_web_import_code_protocol.md)
 
 > This document defines the explicit dispatching rules connecting candidate intents, workspace skills, FastMCP server tools, AI execution modes, and cryptographic Stage Token transitions.
 
@@ -32,6 +34,7 @@ flowchart TD
         L_UI["Default: Interactive Streamlit UI"]
         L_MCP["--mcp: FastMCP stdio Server"]
         L_CLI["--cli &lt;script&gt;: In-Process CLI Runner"]
+        L_PDK["--pdk &lt;cmd&gt;: PDK Skills &amp; Campaign Stats"]
         L_SMOKE["--smoke-test: Subsystem Smoke Test"]
     end
 
@@ -92,4 +95,5 @@ $$\text{S0 (SSOT Grounding)} \xrightarrow{\text{prev\_jti}} \text{S1 (Tailor)} \
 | `launcher.py` (hoặc `./CareerOS`) | Default Interactive UI | Tìm cổng mở (8501) và khởi chạy Streamlit `ui_app.py`. |
 | `launcher.py --mcp` | FastMCP stdio Server | Chạy máy chủ FastMCP với log cách ly vào `career_os.log` và `stderr`. |
 | `launcher.py --cli <script> [args]` | In-Process CLI Runner | Chạy in-process script (`bootstrap`, `validate_ssot`, `validate_cv_rules`, `tailor_pipeline`, `compile_cv`) qua `SafeProcessAdapter`. |
+| `launcher.py --pdk <cmd> [args]` | PDK Developer CLI | Quản lý skills (`list`, `create-skill`, `validate-skill`, `info`), `export-mcp-config`, và `campaign-stats`. |
 | `launcher.py --smoke-test` | Subsystem Smoke Test | Chạy kiểm thử khói trong thư mục tạm, xuất marker `CAREER_OS_SMOKE_TEST_OK`. |

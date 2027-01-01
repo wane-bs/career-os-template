@@ -1,4 +1,6 @@
-# STANDARDIZED CANNED RESPONSE PROTOCOLS (ARCHITECTURE v2.1)
+# STANDARDIZED CANNED RESPONSE PROTOCOLS (ARCHITECTURE v2.2.3)
+
+> **Navigation**: [← Master Rules](../../RULE.template.md) • [Tool Routing Matrix](tool_routing_matrix.md) • [ReAct Workflow](../workflows/information_update_react_workflow.md) • [Gemini Web Protocol](gemini_web_import_code_protocol.md)
 
 > This document defines the canonical markdown templates returned to the candidate upon completing an update interaction.
 > Every response must adhere strictly to these formats, ensuring verifiable metrics, file links, and clear next steps.

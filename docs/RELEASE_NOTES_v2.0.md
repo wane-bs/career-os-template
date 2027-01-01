@@ -1,6 +1,9 @@
 # 🚀 RELEASE NOTES: CareerOS Architecture v2.0.0
 <!-- Official Release Notes for CareerOS v2.0.0 -->
 
+> 🌐 **Language**: **English** | [Tiếng Việt](vi/RELEASE_NOTES_v2.0.md)
+> **Navigation**: [← Docs Hub](README.md) • [v2.2 Notes](RELEASE_NOTES_v2.2.md) • [v2.1 Notes](RELEASE_NOTES_v2.1.md) • [System Guide](SYSTEM_GUIDE.md)
+
 We are thrilled to announce the official release of **CareerOS Architecture v2.0.0**, marking a fundamental shift from free-form Prompt-Centric LLM interactions to a decoupled, mathematically verified **DSPy Program-Centric** career operating system.
 
 ---

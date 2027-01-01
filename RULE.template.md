@@ -1,5 +1,8 @@
-# MASTER RULES & SINGLE SOURCE OF TRUTH (SSOT) ARCHITECTURE
+# MASTER RULES & SINGLE SOURCE OF TRUTH (SSOT) ARCHITECTURE (v2.2.3)
 <!-- Template for Personal Career Operating System & Harvard CV Engine -->
+
+> 🌐 **Language**: **English** (Canonical Template) | [Tiếng Việt (Read-Only Reference)](docs/vi/RULE.md)
+> **Navigation**: [← README](README.md) • [Docs Hub](docs/README.md) • [System Guide](docs/SYSTEM_GUIDE.md) • [PDK Guide](docs/PDK_DEVELOPER_GUIDE.md) • [Scripts Rules](scripts/AGENTS.md) • [Skills Registry](.agents/skills/SKILLS_REGISTRY.md)
 
 ## 1. VISION & DESIGN PHILOSOPHY
 
@@ -23,22 +26,33 @@ career-os/
 ├── .env.example                       # Environment variables template for MCP & API keys
 ├── .gitignore                         # Git exclusion rules (venv, cache, secrets, dist aux)
 ├── .pre-commit-config.yaml            # Pre-commit hook preventing invalid commits
-├── launcher.py                        # Unified Multi-Entrypoint Launcher (UI, MCP, CLI, Smoke)
-├── PROJECT.md                         # Architecture specifications & milestone tracking
+├── launcher.py                        # Unified Multi-Entrypoint Launcher (UI, MCP, CLI, PDK, Smoke)
+├── PROJECT.md                         # Architecture specifications & milestone tracking (v2.2.3)
 ├── PUBLISH_GUIDE.md                   # Fork & GitHub publishing guide
-├── README.md                          # Public architecture overview & quick start
-├── requirements.txt                   # Dependency manifest (Streamlit, FastMCP, ADK, Keyring)
+├── pyproject.toml                     # Python package metadata, career-os entrypoint & dependencies (>=3.11)
+├── README.md                          # Public architecture overview, doc map & quick start (English)
+├── README.vi.md                       # Public architecture overview, doc map & quick start (Vietnamese)
+├── requirements.txt                   # Dependency manifest (Streamlit, FastMCP, ADK, Keyring, Certifi)
 ├── RULE.template.md                   # Master system rules & SSOT architecture template
 ├── template.config.json               # Dynamic parameters, tokens & security guardrails
 ├── ui_app.py                          # Streamlit Daily Driver central interface
-├── .agents/                           # Autonomous Agent Protocols & Hooks
+├── .agents/                           # Autonomous Agent Protocols, Skills & Hooks
 │   ├── hooks/
 │   │   └── applications_filter.json   # O(1) active/archive application filter hook
 │   ├── protocols/                     # Standardized Protocols & Schemas
+│   │   ├── campaign_tracker_xom_schema.json # Theme Xom vocabulary, weights & SLA schema
 │   │   ├── canned_responses.json      # Machine-readable schema registry
-│   │   ├── canned_responses.md        # Standardized response templates & confirmations
+│   │   ├── canned_responses.md        # 8 standardized response templates & confirmations
 │   │   ├── gemini_web_import_code_protocol.md # Gemini Web 'Import code' codebase-aware protocol
-│   │   └── tool_routing_matrix.md     # DSPy Intent to Skills & FastMCP routing matrix
+│   │   └── tool_routing_matrix.md     # DSPy Intent to Skills, FastMCP & 4 AI Modes routing matrix
+│   ├── skills/                        # 6 Curated Core Skills (PDK Pluggable Framework)
+│   │   ├── SKILLS_REGISTRY.md         # Installed skills catalog & PDK creation workflow
+│   │   ├── copywriting/SKILL.md       # Outcome-driven career copy with strict claim discipline
+│   │   ├── core-planning/SKILL.md     # Atomic, test-driven task decomposition
+│   │   ├── cv-generator/SKILL.md      # 1-page Harvard LaTeX CV generator (Google XYZ)
+│   │   ├── cv-ssot/SKILL.md           # SSOT authority hierarchy & compliance enforcement
+│   │   ├── human-writing/SKILL.md     # AI-tell scrubber with 100% SSOT numerical fidelity
+│   │   └── job-application-architect/SKILL.md # 4-part JD matrix & application scaffolding
 │   └── workflows/
 │       ├── career_tracking_workflow.md        # LIA framework & immutable Git tagging
 │       ├── cv_tailor_workflow.md              # 4-part JD decoding & CV tailoring workflow
@@ -53,19 +67,24 @@ career-os/
 ├── dist/                              # Isolated Build & Artifact Outputs
 │   ├── aux/                           # Isolated LaTeX intermediate auxiliary files
 │   └── pdf/                           # Certified Harvard 1-page compiled PDF resumes
-├── docs/                              # Core Documentation Hub
-│   ├── README.md                      # System architecture & operational reference manual (v2.1)
+├── docs/                              # Core Documentation Hub (English + Vietnamese Mirror)
+│   ├── PDK_DEVELOPER_GUIDE.md         # PDK CLI, Custom Skills & Agent Core developer manual
+│   ├── README.md                      # System architecture & operational reference hub (v2.2.3)
 │   ├── RELEASE_NOTES_v2.0.md          # Version 2.0 release notes (Historical record)
-│   ├── RELEASE_NOTES_v2.1.md          # Version 2.1 release notes (Multi-Mode & Packaging)
-│   └── SYSTEM_GUIDE.md                # Operating manual, troubleshooting & geometry guide
+│   ├── RELEASE_NOTES_v2.1.md          # Version 2.1 release notes (Historical record)
+│   ├── RELEASE_NOTES_v2.2.md          # Version 2.2.0 – 2.2.3 release notes (Current)
+│   ├── SYSTEM_GUIDE.md                # Operating manual, troubleshooting, geometry & Theme Xom guide
+│   └── vi/                            # Complete Vietnamese documentation mirror (README, SYSTEM_GUIDE, PDK, PUBLISH, PROJECT, RULE, RELEASE_NOTES)
 ├── metadata/                          # Single Source of Truth (SSOT) Storage
 │   ├── applications/                  # Employer-specific application dossiers
 │   │   ├── active/                    # Active application pipelines
 │   │   │   └── sample_role/           # Sample role (context.template.md, tailored_payload.json; jd.md created when applying)
 │   │   ├── archived/                  # Closed or archived applications (cold storage)
-│   │   │   └── README.md
+│   │   │   ├── README.md              # Archived applications guide (English)
+│   │   │   └── README.vi.md           # Archived applications guide (Vietnamese)
 │   │   ├── AGENTS.md                  # Operating rules for applications tier
-│   │   └── README.md                  # Application registry index
+│   │   ├── README.md                  # Application registry index (English)
+│   │   └── README.vi.md               # Application registry index (Vietnamese)
 │   ├── career_roadmap/                # Multi-year Blueprint & Competency Matrices
 │   │   ├── AGENTS.md                  # Operating rules for career roadmap tier
 │   │   ├── five_stages_blueprint.template.md # 5-stage career milestones template
@@ -91,23 +110,35 @@ career-os/
 │   ├── career_os.spec                 # PyInstaller --onedir packaging specification
 │   └── windows_installer.iss          # Inno Setup 6.x Windows installer configuration
 ├── scripts/                           # Deterministic Scripts & Core Engines
-│   ├── core/                          # OOP Architecture Central Library
+│   ├── core/                          # OOP Architecture Central Library (19 Modules)
 │   │   ├── __init__.py                # Package exports
-│   │   ├── adk_orchestrator.py        # Google ADK hybrid agent orchestrator & gateways
+│   │   ├── adk_orchestrator.py        # Google ADK hybrid agent orchestrator & 4 AI gateways
+│   │   ├── backup_manager.py          # Snapshot backup, restore pruning & Zip-Slip defense
+│   │   ├── campaign_tracker.py        # Multi-JD Campaign Analytics (Theme Xom Engine)
 │   │   ├── config.py                  # TemplateConfig, workspace initialization, tokens
+│   │   ├── cv_ocr_parser.py           # Harvard CV OCR & structured entity extractor
+│   │   ├── database.py                # 18-table SQLite WAL + FTS5 BM25 & hash-chained audit
 │   │   ├── guardrails.py              # DeterministicGuardrailEvaluator (CompleteAndGrounded)
+│   │   ├── human_writer.py            # Anti-AI-tell scrubber & Harvard action-verb polish
 │   │   ├── latex_adapter.py           # LaTeXSafeAdapter (special character & URL escaping)
+│   │   ├── llm_client.py              # Unified SafeSSL Gemini & OpenAI-compatible client
 │   │   ├── mcp_server.py              # FastMCP stdio server (4 cryptographic tools)
+│   │   ├── pdk_cli.py                 # PDK CLI router (skills, MCP config, campaign-stats)
 │   │   ├── secret_vault.py            # CompliantSecretVault (OS Keyring, Right to Erasure, PII)
 │   │   ├── sentinels.py               # AbstractSentinel, SSOTSentinel, CVRulesSentinel
-│   │   └── stage_token.py             # RFC 7519 StageTokenManager (HS256 S0->S1->S2->S3)
-│   ├── ui/                            # Streamlit UI Layer (Architecture v2.0)
+│   │   ├── skill_manager.py           # PDK skill discovery, scaffolding & security validator
+│   │   ├── ssot_normalizer.py         # Natural-language SSOT autofill & YAML normalizer
+│   │   ├── stage_token.py             # RFC 7519 StageTokenManager (HS256 S0->S4)
+│   │   ├── updater.py                 # Cross-platform SHA-256 verified auto-updater
+│   │   └── version.py                 # Single Source of Truth for APP_VERSION (2.2.3)
+│   ├── ui/                            # Streamlit UI Layer
 │   │   ├── __init__.py                # UI package exports
 │   │   ├── shared.py                  # Scaffolding, SafeProcessAdapter, telemetry, token chain
 │   │   ├── tab_cv_compiler.py         # Auto CV Compiler tab (3-step pipeline, Bridge)
 │   │   ├── tab_interview.py           # Interview Prep tab (STAR drills, notes persistence)
 │   │   └── tab_ssot.py                # SSOT Manager tab (editor, sentinel validation, ReAct)
 │   ├── AGENTS.md                      # Rules for scripts, sentinels, core & ui
+│   ├── benchmark_suite.py             # Longitudinal & SQLite FTS5 performance benchmarks
 │   ├── bootstrap.py                   # One-click repository initializer
 │   ├── compile_cv.py                  # Multi-pass pdflatex compiler & Page Count Sentinel
 │   ├── one_click_tailor.py            # Web JD extraction, matrix decoding & auto compilation

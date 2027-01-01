@@ -1,13 +1,29 @@
-# SYSTEM ARCHITECTURE & OPERATIONS MANUAL (ARCHITECTURE v2.1)
-<!-- Technical Reference Manual for CareerOS Core Architecture -->
+# SYSTEM ARCHITECTURE & OPERATIONS MANUAL (ARCHITECTURE v2.2.3)
+<!-- Technical Reference Manual & Documentation Hub for CareerOS -->
 
-Welcome to the **CareerOS System Architecture & Operations Manual**. This document details the decoupled 5-tier multi-mode design, cryptographic state machine, data storage hierarchies, automated sentinel suites, and packaging lifecycles powering CareerOS.
+> 🌐 **Language**: **English** | [Tiếng Việt](vi/README.md)
+> **Navigation**: [← Project README](../README.md) • [System Guide](SYSTEM_GUIDE.md) • [PDK Developer Guide](PDK_DEVELOPER_GUIDE.md) • [v2.2 Release Notes](RELEASE_NOTES_v2.2.md) • [Publish Guide](../PUBLISH_GUIDE.md) • [Master Rules](../RULE.template.md)
+
+Welcome to the **CareerOS Documentation Hub & System Architecture Manual**. Use the index below to jump directly to the guide matching your role (in English or Vietnamese), or continue reading for the full 5-tier architecture, data authority hierarchy, and sentinel matrix.
+
+## 🧭 Documentation Hub Index
+
+| Role / Goal | English (Canonical) | Tiếng Việt (Mirror) | Key Topics |
+| :--- | :--- | :--- | :--- |
+| **Quick Start & Overview** | [`README.md`](../README.md) | [`README.vi.md`](../README.vi.md) | Quick start, Streamlit UI tour, standalone downloads, layout |
+| **Operations & Runbooks** | [`SYSTEM_GUIDE.md`](SYSTEM_GUIDE.md) | [`vi/SYSTEM_GUIDE.md`](vi/SYSTEM_GUIDE.md) | LIA loop, 1-page overflow, 5 launcher modes, FastMCP, Prompt Bridge, Secret Vault, Theme Xóm |
+| **Plugin & Agent Developers** | [`PDK_DEVELOPER_GUIDE.md`](PDK_DEVELOPER_GUIDE.md) | [`vi/PDK_DEVELOPER_GUIDE.md`](vi/PDK_DEVELOPER_GUIDE.md) | 6 curated skills, custom skill creation (`--pdk`), `StageTokenManager`, `CompliantSecretVault`, ADK APIs |
+| **Release & End-User Setup** | [`PUBLISH_GUIDE.md`](../PUBLISH_GUIDE.md) | [`vi/PUBLISH_GUIDE.md`](vi/PUBLISH_GUIDE.md) | Forking, `bootstrap.py`, pre-flight audit, GitHub Actions cross-platform releases |
+| **Governance & Project Spec** | [`RULE.template.md`](../RULE.template.md) • [`PROJECT.md`](../PROJECT.md) | [`vi/RULE.md`](vi/RULE.md) • [`vi/PROJECT.md`](vi/PROJECT.md) | SSOT authority rules, canonical tree, v2.2.3 module & interface inventory |
+| **Applications Registry** | [`metadata/applications/README.md`](../metadata/applications/README.md) • [`archived/README.md`](../metadata/applications/archived/README.md) | [`metadata/applications/README.vi.md`](../metadata/applications/README.vi.md) • [`archived/README.vi.md`](../metadata/applications/archived/README.vi.md) | Active vs. archived cold-storage application lifecycle |
+| **AI Agents & Protocols** | [`scripts/AGENTS.md`](../scripts/AGENTS.md) • [`SKILLS_REGISTRY.md`](../.agents/skills/SKILLS_REGISTRY.md) | *(Canonical agent system specs)* | Agent operating rules, widget key isolation, tool routing matrix, canned responses |
+| **Release Changelogs** | [`v2.2`](RELEASE_NOTES_v2.2.md) • [`v2.1`](RELEASE_NOTES_v2.1.md) • [`v2.0`](RELEASE_NOTES_v2.0.md) | [`v2.2 (VI)`](vi/RELEASE_NOTES_v2.2.md) • [`v2.1 (VI)`](vi/RELEASE_NOTES_v2.1.md) • [`v2.0 (VI)`](vi/RELEASE_NOTES_v2.0.md) | Version history from v2.0.0 through v2.2.3 (16 Red Team patches `RT-01`–`RT-16`) |
 
 ---
 
-## 1. Decoupled Multi-Mode Architecture (Architecture v2.1)
+## 1. Decoupled Multi-Mode Architecture (Architecture v2.2.3)
 
-CareerOS separates empirical evidence from output presentations using deterministic Python adapters, cryptographic stage tokens, and unified launchers, preventing prompt drift and compilation failures across interactive web, CLI, and MCP environments.
+CareerOS separates empirical evidence from output presentations using deterministic Python adapters, cryptographic stage tokens, and unified launchers, preventing prompt drift and compilation failures across interactive web, CLI, PDK, and MCP environments.
 
 ```mermaid
 flowchart TD
@@ -16,6 +32,7 @@ flowchart TD
         LAUNCHER -->|Default| UI["Streamlit UI (ui_app.py & scripts/ui/)<br/>Port 8501 Auto-Detect"]
         LAUNCHER -->|--mcp| MCP["FastMCP stdio Server (scripts/core/mcp_server.py)<br/>Zero-Stdout Logging"]
         LAUNCHER -->|--cli| CLI["In-Process CLI (SafeProcessAdapter)<br/>Anti-Fork-Bomb"]
+        LAUNCHER -->|--pdk| PDK["PDK Developer CLI (scripts/core/pdk_cli.py)<br/>Skills, MCP Config & Campaign Stats"]
         LAUNCHER -->|--smoke-test| SMOKE["SmokeTestSentinel<br/>Isolated TemporaryDirectory"]
     end
 
@@ -29,7 +46,7 @@ flowchart TD
 
     subgraph Layer2["2. Agent Orchestration, AI Gateways & Secret Vault"]
         VAULT["CompliantSecretVault (scripts/core/secret_vault.py)<br/>• OS Keyring & RAM Fallback<br/>• Right to Erasure (wipe_all_secrets)<br/>• Reversible PII Masking/Restoration"]
-        GATEWAY["AIProviderGateway (scripts/core/adk_orchestrator.py)<br/>• BYOK (Google ADK LlmAgent / LoopAgent)<br/>• FastMCP 4 Tools (stdio)<br/>• Zero-API Prompt Bridge (S0 JWT)"]
+        GATEWAY["AIProviderGateway (scripts/core/adk_orchestrator.py)<br/>• BYOK (Google ADK + SafeSSL OpenAI Fallback)<br/>• FastMCP 4 Tools (stdio)<br/>• Zero-API Prompt Bridge (S0 JWT)<br/>• Gemini Web Import Code (Read-Only Snapshot)"]
         REACT["ReAct Engine (scripts/react_update_engine.py)<br/>Thought &rarr; Action &rarr; Observation"]
         VAULT <--> GATEWAY
         PORT --> REACT
@@ -112,22 +129,24 @@ stateDiagram-v2
 
 CareerOS ships with an automated sentinel suite and a 175-test verification engine:
 
-| Công Cụ / Sentinel Script | Vai Trò Kỹ Thuật | Tiêu Chuẩn Đạt (Pass Criteria) |
+| Tool / Sentinel Script | Technical Role | Pass Criteria |
 | :--- | :--- | :--- |
-| **`scripts/validate_ssot.py`** | Kiểm toán toàn vẹn dữ liệu, chống rò rỉ email/danh tính cấm, đối soát số liệu định lượng ($\text{Nums}(y) \subseteq \text{Nums}(\mathcal{G})$). | Exit code 0, 363+ assertions passed. |
-| **`scripts/validate_cv_rules.py`** | Kiểm tra cú pháp YAML Frontmatter, tính hợp lệ của liên kết GitHub, và đo độ phủ từ khóa ATS từ PDF thành phẩm qua `pdftotext`. | Exit code 0, ATS Keyword Match $\ge 80\%$. |
-| **`scripts/tailor_pipeline.py`** | Mã hóa ký tự đặc biệt LaTeX (`LaTeXSafeAdapter`), kiểm tra giới hạn 160 ký tự/bullet, bơm dữ liệu vào template. | Exit code 0, unit tests passed. |
-| **`scripts/react_update_engine.py`** | Động cơ tương tác DSPy ReAct, phân loại 5 ý định cập nhật và sinh mẫu phản hồi chuẩn hóa. | Exit code 0, 100% intent accuracy. |
-| **`scripts/compile_cv.py`** | Biên dịch đa pass `pdflatex`, cô lập tệp `.aux` vào `dist/aux/`, kiểm tra `Pages == 1` bằng `pdfinfo`. | Exit code 0, PDF generated strictly on 1 page. |
-| **`tests/` (175 Unit Tests)** | Kiểm thử động thái bootstrap, tầng lõi mật mã (Stage Token, Secret Vault, ADK, FastMCP), tích hợp toàn trình, UI smoke, AppTest, Red Team RT-01..RT-16 và Zero-Leakage. | Exit code 0, 175 tests OK (0 skipped khi có Streamlit). |
-| **`launcher.py --smoke-test`** | Kiểm thử khói độc lập trong thư mục tạm, nạp subsystem, set/get vault secret, cấp phát StageToken S0 và sinh MCP config. | Exit code 0, in ra marker `CAREER_OS_SMOKE_TEST_OK`. |
-| **`packaging/build_local.py`** | Rà soát artifact bảo mật sau khi đóng gói PyInstaller (`ArtifactSecurityGuardrail`), cấm rò rỉ file `.env*`, PII và đường dẫn máy cục bộ. | Exit code 0, audit thành công toàn bộ `dist/CareerOS/`. |
+| **`scripts/validate_ssot.py`** | Audits SSOT integrity, blocks disallowed emails/identities, and enforces numerical veracity ($\text{Nums}(y) \subseteq \text{Nums}(\mathcal{G})$). | Exit code 0, 470+ assertions passed. |
+| **`scripts/validate_cv_rules.py`** | Validates YAML Frontmatter schemas, verifies GitHub repository links, and computes ATS keyword overlap from compiled PDFs via `pdftotext`. | Exit code 0, ATS Keyword Match $\ge 80\%$. |
+| **`scripts/tailor_pipeline.py`** | Escapes LaTeX special characters (`LaTeXSafeAdapter`), enforces 160-char bullet limits, and injects tailored JSON into template blocks. | Exit code 0, self-tests passed. |
+| **`scripts/react_update_engine.py`** | DSPy ReAct interaction engine classifying 5 update intents and emitting standardized canned responses. | Exit code 0, 100% intent accuracy. |
+| **`scripts/compile_cv.py`** | Multi-pass `pdflatex` compilation, isolates `.aux` files into `dist/aux/`, and verifies `Pages == 1` via `pdfinfo`. | Exit code 0, PDF generated strictly on 1 page. |
+| **`tests/` (175 Unit Tests)** | Tests bootstrap dynamics, cryptographic core (Stage Token, Secret Vault, ADK, FastMCP), SQLite FTS5, campaign analytics, OCR, UI smoke/AppTest, Red Team `RT-01`–`RT-16`, and Zero-Leakage. | Exit code 0, 175 tests OK. |
+| **`launcher.py --smoke-test`** | Isolated TempDir smoke test verifying subsystem imports, vault round-trip, S0 StageToken issuance, and desktop MCP config generation. | Exit code 0, prints `CAREER_OS_SMOKE_TEST_OK`. |
+| **`packaging/build_local.py`** | Post-packaging security audit (`ArtifactSecurityGuardrail`) blocking `.env*`, concrete PII, and local machine paths in `dist/CareerOS/`. | Exit code 0, full bundle audit passed. |
 
 ---
 
 ## 5. System Guides & Release Documentation
 
-- For operational troubleshooting, launcher modes, FastMCP configuration, prompt bridge workflow, and page overflow instructions, see [SYSTEM_GUIDE.md](SYSTEM_GUIDE.md).
-- For version release notes and changelog history:
-  - [RELEASE_NOTES_v2.0.md](RELEASE_NOTES_v2.0.md): CareerOS Architecture v2.0.0 (DSPy Program-Centric Foundation).
+- **Operational Runbook & Troubleshooting**: [SYSTEM_GUIDE.md](SYSTEM_GUIDE.md) (launcher modes, FastMCP, Prompt Bridge, Secret Vault, page overflow, Theme Xóm analytics).
+- **Developer & Pluggable Skills Manual**: [PDK_DEVELOPER_GUIDE.md](PDK_DEVELOPER_GUIDE.md) (6 curated skills, `--pdk` CLI, Core Python APIs).
+- **Version Release Notes & Changelog History**:
+  - [RELEASE_NOTES_v2.2.md](RELEASE_NOTES_v2.2.md): CareerOS Architecture v2.2.0 – v2.2.3 (SafeSSL/OpenAI Fallback, Harvard CV OCR, SQLite FTS5 Campaign Analytics & 16 Red Team Patches).
   - [RELEASE_NOTES_v2.1.md](RELEASE_NOTES_v2.1.md): CareerOS Architecture v2.1.0 (Unified Launcher, Multi-Platform Packaging, Stage Tokens & FastMCP).
+  - [RELEASE_NOTES_v2.0.md](RELEASE_NOTES_v2.0.md): CareerOS Architecture v2.0.0 (DSPy Program-Centric Foundation).

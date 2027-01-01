@@ -1,6 +1,9 @@
 # 🚀 RELEASE NOTES: CareerOS Architecture v2.1.0
 <!-- Official Release Notes for CareerOS v2.1.0 -->
 
+> 🌐 **Language**: **English** | [Tiếng Việt](vi/RELEASE_NOTES_v2.1.md)
+> **Navigation**: [← Docs Hub](README.md) • [v2.2 Notes](RELEASE_NOTES_v2.2.md) • [v2.0 Notes](RELEASE_NOTES_v2.0.md) • [System Guide](SYSTEM_GUIDE.md)
+
 We are thrilled to announce the official release of **CareerOS Architecture v2.1.0**, delivering standalone desktop packaging, multi-mode unified execution, zero-trust cryptographic state management, FastMCP desktop integration, and a production-grade Streamlit user interface.
 
 ---

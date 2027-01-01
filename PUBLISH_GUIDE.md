@@ -1,4 +1,7 @@
-# PUBLISH GUIDE: HOW TO FORK & LAUNCH YOUR OWN CAREEROS REPOSITORY (v2.1)
+# PUBLISH GUIDE: HOW TO FORK & LAUNCH YOUR OWN CAREEROS REPOSITORY (v2.2.3)
+
+> 🌐 **Language**: **English** | [Tiếng Việt](docs/vi/PUBLISH_GUIDE.md)
+> **Navigation**: [← README](README.md) • [Docs Hub](docs/README.md) • [System Guide](docs/SYSTEM_GUIDE.md) • [PDK Guide](docs/PDK_DEVELOPER_GUIDE.md) • [v2.2 Release Notes](docs/RELEASE_NOTES_v2.2.md)
 
 This guide walks you through extracting, bootstrapping, and publishing this template as your own independent GitHub repository.
 
@@ -18,7 +21,7 @@ cd ~/my-career-os
 
 ## Step 2: One-Click Bootstrapping (`scripts/bootstrap.py`)
 
-In Architecture v2.1, you don't need to manually rename 14 `.template.*` files or run regex search-and-replace by hand. Use the built-in bootstrap script:
+In Architecture v2.2, you don't need to manually rename 14 `.template.*` files or run regex search-and-replace by hand. Use the built-in bootstrap script:
 
 ```bash
 # Run one-click bootstrap with your personal details
@@ -55,7 +58,7 @@ brew install --cask mactex-no-gui
 brew install poppler python3
 
 # Windows
-# Install MiKTeX or TeX Live for Windows, Python 3.10+, and Poppler for Windows.
+# Install MiKTeX or TeX Live for Windows, Python 3.11+, and Poppler for Windows.
 ```
 
 ---
@@ -108,10 +111,10 @@ git branch -M main
 
 # 2. Stage and commit all files
 git add .
-git commit -m "feat: CareerOS Architecture v2.1 - Multi-Mode Launcher, Packaging CI/CD, Stage Tokens & UI"
+git commit -m "feat: CareerOS Architecture v2.2.3 - Multi-Mode Launcher, Packaging CI/CD, Stage Tokens, Campaign Analytics & UI"
 
 # 3. Create canonical version tag
-git tag -a v2.1.0 -m "Release CareerOS v2.1.0 (Standalone Desktop & FastMCP Release)"
+git tag -a v2.2.3 -m "Release CareerOS v2.2.3 (Standalone Desktop, FastMCP & Security Hardened Release)"
 
 # 4. Link remote and push with tags
 git remote add origin https://github.com/YOUR_ACCOUNT/career-os.git
@@ -122,7 +125,7 @@ Now your GitHub Actions CI (`.github/workflows/ci.yml`) will automatically run a
 
 ---
 
-## Step 6: Automated Cross-Platform Release Pipeline (v2.1)
+## Step 6: Automated Cross-Platform Release Pipeline (v2.2.3)
 
 CareerOS includes an automated multi-platform release pipeline (`.github/workflows/release.yml`) triggered on any tag starting with `v*` (or manually via `workflow_dispatch`).
 
@@ -148,15 +151,15 @@ If you are an End-User running the pre-compiled binary without developing source
 - **Linux**: Unpack `tar -xzf CareerOS-Linux-x64.tar.gz` and run `./CareerOS/CareerOS`.
 - **macOS**: Unpack `CareerOS-macOS.zip` and run `./CareerOS/CareerOS`.
 
-### 2. Xử Lý Cảnh Báo Bảo Mật Hệ Điều Hành (Unsigned Binary)
-CareerOS là dự án mã nguồn mở và tệp thực thi chưa gắn chữ ký số thương mại trả phí. Khi hệ điều hành hiển thị cảnh báo ở lần chạy đầu tiên:
-- **Windows (Microsoft Defender SmartScreen)**: Khi xuất hiện thông báo *"Windows protected your PC"*, nhấn **More info (Thông tin thêm)** $\rightarrow$ **Run anyway (Vẫn chạy)**.
-- **macOS (Apple Gatekeeper)**: Nếu bị chặn ứng dụng từ nhà phát triển chưa định danh, vào **System Settings $\rightarrow$ Privacy & Security $\rightarrow$ Open Anyway**, hoặc chạy lệnh terminal:
+### 2. Handling Operating System Security Warnings (Unsigned Binary)
+CareerOS is an open-source project and standalone executables are not signed with a commercial code-signing certificate. When your OS displays a first-run warning:
+- **Windows (Microsoft Defender SmartScreen)**: On *"Windows protected your PC"*, click **More info** $\rightarrow$ **Run anyway**.
+- **macOS (Apple Gatekeeper)**: If blocked as an unidentified developer, open **System Settings $\rightarrow$ Privacy & Security $\rightarrow$ Open Anyway**, or run:
   ```bash
   xattr -cr /path/to/CareerOS
   ```
-- **Linux**: Cấp quyền thực thi trước khi chạy: `chmod +x CareerOS`.
-- **Kiểm chứng tính toàn vẹn (SHA256SUMS.txt)**: Đối chiếu mã băm SHA256 đính kèm trong mỗi bản release:
+- **Linux**: Grant executable permission before launching: `chmod +x CareerOS`.
+- **Integrity Verification (`SHA256SUMS.txt`)**: Verify the SHA-256 hash shipped with every release:
   - Linux: `sha256sum -c SHA256SUMS.txt`
   - macOS: `shasum -a 256 -c SHA256SUMS.txt`
   - Windows: `Get-FileHash CareerOS-Setup.exe -Algorithm SHA256`
@@ -167,17 +170,20 @@ To protect your personal career achievements, the application separates binaries
 - **Custom Location**: Override by setting the `CAREER_OS_HOME` environment variable.
 - **Data Persistence**: Updating or uninstalling CareerOS will **never delete** your personal workspace, SSOT files (`metadata/`), or compiled CV PDFs.
 
-### 4. Configuring the 3 AI Modes
+### 4. Configuring the 4 AI Modes
 Open the CareerOS web interface and configure your preferred AI mode in the sidebar:
 1. **Zero-API Prompt Bridge (Stage Token)**:
    - 100% free; requires zero API keys.
    - Generates an S0 Stage JWT and clipboard prompt bundle that you paste into any web AI (ChatGPT, Claude, Gemini, DeepSeek).
    - Paste back the generated JSON response to verify and advance to S3.
-2. **Direct Gemini / OpenAI API (BYOK)**:
-   - Enter your personal API key in the UI sidebar.
+2. **Gemini Web `Import code` (Codebase-Aware Zero-API)**:
+   - Attach the repository directly in Gemini Web via **`+` -> `More uploads` -> `<> Import code`** (see [`.agents/protocols/gemini_web_import_code_protocol.md`](.agents/protocols/gemini_web_import_code_protocol.md)).
+   - Uses `BOOT_GEMINI_WEB_IMPORT`, 4 task contracts (`GW_TASK_*`), and local `S0` -> `S3` verification.
+3. **Direct Gemini / OpenAI API (BYOK)**:
+   - Enter your personal API key in the UI sidebar (supports SafeSSL Gemini + OpenAI-compatible fallback).
    - Stored securely in your OS Credential Manager (keyring) with safe RAM fallback.
    - Zero plaintext keys are ever saved to disk.
-3. **Local MCP Server (`--mcp`)**:
+4. **Local MCP Server (`--mcp`)**:
    - Runs FastMCP over `stdio` without launching the web browser.
    - Zero stdout noise to maintain JSON-RPC protocol integrity.
 

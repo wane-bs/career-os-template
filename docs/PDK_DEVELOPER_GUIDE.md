@@ -1,5 +1,8 @@
-# CAREEROS PRODUCT DEVELOPMENT KIT (PDK) & AGENT CORE MANUAL
+# CAREEROS PRODUCT DEVELOPMENT KIT (PDK) & AGENT CORE MANUAL (v2.2.3)
 <!-- Developer Reference for Custom Skills, FastMCP, ADK Gateways & StageToken Engine -->
+
+> 🌐 **Language**: **English** | [Tiếng Việt](vi/PDK_DEVELOPER_GUIDE.md)
+> **Navigation**: [← Docs Hub](README.md) • [Project README](../README.md) • [System Guide](SYSTEM_GUIDE.md) • [v2.2 Release Notes](RELEASE_NOTES_v2.2.md) • [Skills Registry](../.agents/skills/SKILLS_REGISTRY.md)
 
 Welcome to the **CareerOS Product Development Kit (PDK)**. This guide provides technical architecture documentation and practical instructions for extending CareerOS, building custom Agent skills, implementing FastMCP tools, and integrating external AI models.
 
@@ -59,13 +62,15 @@ flowchart TD
 
 CareerOS is built with an **Open Pluggable Architecture**. You can use the curated core skills or create your own custom skills without vendor lock-in.
 
-### 2.1 The 4 Curated Core Skills
+### 2.1 The 6 Curated Core Skills
 | Skill | Directory | Purpose |
 | :--- | :--- | :--- |
 | **`cv-ssot`** | `.agents/skills/cv-ssot/` | Enforces Single Source of Truth authority hierarchy, zero-hallucination rules, and verified numerical assertions. |
 | **`job-application-architect`** | `.agents/skills/job-application-architect/` | Decodes target Job Descriptions (JDs) into a 4-part analytical matrix and scaffolds dedicated application tracking directories. |
 | **`cv-generator`** | `.agents/skills/cv-generator/` | Formats and tailors single-page Harvard LaTeX resumes using Google XYZ action-verbs without direct LaTeX edits. |
 | **`core-planning`** | `.agents/skills/core-planning/` | Decomposes complex career operations and system tasks into atomic, verifiable steps following test-driven execution. |
+| **`copywriting`** | `.agents/skills/copywriting/` | Produces clear, credible, outcome-driven career copy with strict claim discipline and zero fabricated metrics. |
+| **`human-writing`** | `.agents/skills/human-writing/` | Scrubs AI-tell cliches, weak passive openers, and corporate fluff while enforcing 100% SSOT numerical invariance. |
 
 ### 2.2 Skill Directory Standard
 Every skill resides in `.agents/skills/<skill-name>/` and must contain a `SKILL.md` file:
@@ -122,6 +127,10 @@ career-os --pdk info
 
 # 5. Export desktop MCP configuration for IDEs (Cursor, Claude Desktop, Antigravity)
 career-os --pdk export-mcp-config --client cursor
+
+# 6. Inspect Multi-JD Campaign Analytics (read-only, Theme Xóm Engine)
+career-os --pdk campaign-stats
+career-os --pdk campaign-stats --json
 ```
 
 ---
